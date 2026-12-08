@@ -1,6 +1,10 @@
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
 
 func TestFilterSessions(t *testing.T) {
 	sessions := []string{"work", "scratch", "wonder", "naviclaude"}
@@ -201,4 +205,28 @@ func contains(xs []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func TestSessionPickerCursorSurvivesNonEditMessages(t *testing.T) {
+	m := NewSessionPicker()
+	m.Show([]string{"work", "scratch", "naviclaude"}, "")
+	m.MoveDown()
+	m.MoveDown()
+
+	// The app forwards unhandled messages (e.g. the text-input cursor blink)
+	// to the open picker; they must not move the highlighted row.
+	type blinkLike struct{}
+	m, _ = m.Update(blinkLike{})
+	if got := m.Cursor(); got != 2 {
+		t.Fatalf("cursor after non-edit message = %d, want 2", got)
+	}
+	if name, _ := m.Selected(); name != "naviclaude" {
+		t.Fatalf("selected = %q, want naviclaude", name)
+	}
+
+	// Typing still re-filters and puts the cursor back on the best match.
+	m, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("s")})
+	if got := m.Cursor(); got != 0 {
+		t.Fatalf("cursor after typing = %d, want 0", got)
+	}
 }

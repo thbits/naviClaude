@@ -176,8 +176,14 @@ func (m SessionPickerModel) Update(msg tea.Msg) (SessionPickerModel, tea.Cmd) {
 		return m, nil
 	}
 	var cmd tea.Cmd
+	before := m.input.Value()
 	m.input, cmd = m.input.Update(msg)
-	m.runFilter()
+	// Re-filter (and reset the cursor) only when the query changed. The app also
+	// forwards non-key messages here, such as the cursor blink, and resetting on
+	// those snapped an arrowed-to row back to the top every blink.
+	if m.input.Value() != before {
+		m.runFilter()
+	}
 	return m, cmd
 }
 
