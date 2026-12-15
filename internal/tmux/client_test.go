@@ -143,13 +143,43 @@ func TestFitPreviewWindowGroupedSession(t *testing.T) {
 	}
 
 	c := &Client{}
-	w, h, _ := c.FitPreviewWindow("s:0", 120, 40, "", 0, 0)
-	w, h, _ = c.FitPreviewWindow("g:0", 120, 40, "s:0", w, h)
+	w, h, _, _ := c.FitPreviewWindow("s:0", 120, 40, "", 0, 0)
+	w, h, _, _ = c.FitPreviewWindow("g:0", 120, 40, "s:0", w, h)
 	if w != 80 || h != 24 {
 		t.Errorf("recorded original size %dx%d, want 80x24", w, h)
 	}
 	c.RestoreWindowSize("g:0", w, h)
 	if got := state(); got != "80x24 [] []" {
 		t.Errorf("window after leave = %q, want restored 80x24 with no options", got)
+	}
+}
+
+// TestFitPreviewWindowSurvivesRenumber runs a private tmux server: once tmux
+// renumbers windows, restoring by the returned window id must still reach the
+// fitted window and leave its new neighbour alone.
+func TestFitPreviewWindowSurvivesRenumber(t *testing.T) {
+	tm, _ := privateTmux(t)
+	tm("-f", "/dev/null", "new-session", "-d", "-s", "s", "-x", "80", "-y", "24")
+	tm("set-option", "-g", "renumber-windows", "on")
+	tm("new-window", "-d", "-t", "s:1")
+	tm("new-window", "-d", "-t", "s:2")
+	state := func(target string) string {
+		return tm("display-message", "-p", "-t", target, "#{window_width}x#{window_height}") +
+			" [" + tm("show-options", "-wq", "-t", target, "window-size") + "]" +
+			" [" + tm("show-options", "-wq", "-t", target, optPreSize) + "]"
+	}
+
+	c := &Client{}
+	w, h, id, err := c.FitPreviewWindow("s:2", 120, 40, "", 0, 0)
+	if err != nil || id == "" {
+		t.Fatalf("FitPreviewWindow = id %q, err %v; want a window id", id, err)
+	}
+	tm("kill-window", "-t", "s:0") // s:2 is now s:1
+	c.RestoreWindowSize(id, w, h)
+	if got := state(id); got != "80x24 [] []" {
+		t.Errorf("fitted window after restore = %q, want 80x24 with no options", got)
+	}
+	if got := state("s:0"); got != "80x24 [] []" {
+		t.Errorf("neighbour window = %q, want untouched 80x24", got)
 	}
 }
