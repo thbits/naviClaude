@@ -5,7 +5,7 @@ TUI for managing Claude Code sessions across tmux sessions.
 Like [cmux](https://github.com/manaflow-ai/cmux) or [herdr](https://github.com/herdrdev/herdr), but "bring your own tmux" --
 it layers on top of your existing tmux setup instead of replacing it.
 
-[Website](https://thbits.github.io/naviClaude/) · [Documentation](docs/README.md)
+[Website](https://naviclaude.nullflix.uk/) · [Documentation](docs/README.md)
 
 ![naviClaude](assets/naviclaude.png)
 
