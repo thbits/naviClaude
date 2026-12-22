@@ -28,6 +28,7 @@ archives:
     files:
       - README*
       - LICENSE*
+      - docs/*.md
 
 checksum:
   name_template: "checksums.txt"
