@@ -1,0 +1,72 @@
+[Docs index](README.md)
+
+# Features
+
+Everything naviClaude does, grouped by area; the other pages explain how to use and configure it.
+
+- [Session list](#session-list)
+  - [Rows and status](#rows-and-status)
+  - [Activity and background work](#activity-and-background-work)
+  - [Order and grouping](#order-and-grouping)
+  - [Finding and filtering](#finding-and-filtering)
+  - [Title bar and scripting](#title-bar-and-scripting)
+- [Preview and details](#preview-and-details)
+- [Managing sessions](#managing-sessions)
+- [Customization](#customization)
+
+## Session list
+
+### Rows and status
+
+- **Session sidebar** -- lists active and recently closed Claude Code sessions, grouped by tmux session. Each row shows the session's name (your rename, else Claude's own session title, else its slug), how long ago it was last active, and its first prompt as a summary. Scripted runs (`claude -p`, the SDK) that inherit a session's pane are not listed
+- **Native status detection** -- reads Claude Code's own status file (`~/.claude/sessions/<pid>.json`) for working / waiting / idle and what a waiting session waits for; older Claude versions fall back to the pane's text, process CPU and recent transcript writes
+- **Breathing status dots** -- active sessions pulse green (including ones whose subagents, background shells or Monitor watches are still running), waiting sessions pulse amber, a blue `◉` marks a session that finished while you were away
+- **Ultracode marker** -- a purple `󰉁` before the row's time marks a session running with ultracode on (`/effort ultracode`), detected from the transcript and cleared when it is turned off or the process restarts
+- **Context usage bar** -- current token usage vs the context window (`ctx ━━━──── 62K/1M (6%)`), amber from 60% and red above 85%; the window size is inferred from the model id (1M for Claude 5 models, Fable, Opus and `[1m]` variants, 200K otherwise, bumped if usage already exceeds it)
+- **Repo, branch and changes line** -- the session's git repo, branch and its edited files at a glance (` naviClaude ⎇ main ↑2↓1 · 3 files +120/−8`); `↑2↓1` is how many commits the branch is ahead of / behind its upstream as of your last fetch (naviClaude never fetches), left out when level, detached or without an upstream; the repo name is dropped when the pane is too narrow for both
+
+### Activity and background work
+
+- **Live activity line** -- under the selected session, what Claude is doing right now: running subagents, background shells and Monitor watches first (`󰚩 2 agents ·  1 shell · 󰈈 1 monitor`, Nerd Font glyphs), then the tool in flight, its target and the turn time (`Bash · go test ./... · 42s`, or `󰧑 thinking` between tools); what it is waiting on you for (`needs approval: Edit`, `question: ...`, `plan approval`); or `✓ done 5m ago`
+- **Background work on every row** -- sessions you are not on show the same `󰚩 2 agents ·  1 shell · 󰈈 1 monitor` counts under their summary while anything is still running, plus `󰧑 thinking` while the main thread is mid-turn
+- **Workflow runs** -- running Workflow tool runs count as background work, so the session stays working while only a workflow is left: rows show ` 1 workflow (3 agents)`, and the selected session gets one line per run with its name, current phase and the agents running now (` native-arch-build-design · Review · review:infra, review:tests`)
+
+### Order and grouping
+
+- **Attention-first ordering** -- each group splits into pinned, waiting, done, working and idle sections (see [Sections](usage.md#sections)); pinned tmux sessions, then groups with a pinned session, then groups with a session waiting on you or done unseen sort to the top
+- **Auto-collapse** -- a group collapses once all its sessions have been idle for `collapse_after_hours`, and the Closed group starts collapsed; groups you toggle yourself are left alone
+
+### Finding and filtering
+
+- **Fuzzy search** -- filter by project name (the directory name, not a name you set with `r`), first prompt, directory, git branch or tmux session name, across every closed session still on disk (not just the last `closed_session_hours`)
+- **Next-attention key** -- `Space` jumps to the next session waiting on you, then to the ones that finished unseen, and when there are none cycles the working ones, opening a collapsed group on the way
+- **Status filters** -- `w` / `d` / `a` / `i` narrow the list to waiting, done, working or idle sessions, with a `filter: done` tag in the title bar
+
+### Title bar and scripting
+
+- **Scripting and agents** -- `naviclaude list`, `wait` and `send` read and drive sessions from scripts or other Claude sessions, and `naviclaude skill` prints a Claude Code skill that teaches them (see [Scripting](scripting.md))
+- **Status title bar** -- one row with live counts of sessions restoring / working / needing you / done / idle; the footer shows a few hints for the current mode and `? more` opens the help overlay
+
+## Preview and details
+
+- **Live preview** -- real-time tmux pane capture of the selected session. A closed session shows its last conversation turns (`You` / `Claude`) instead, and a group header shows a summary of its sessions (status counts, total CPU/memory, models, projects)
+- **Preview search** -- `S` searches the text in the preview (a live pane with its tmux history, or a closed session's conversation), highlights every match and steps through them with `n` / `N`, showing a `3/17` counter
+- **Rich preview header** -- project, branch, tmux target, status badge (including what a waiting session waits for), uptime, model (e.g. `Opus 5.5`), CPU/memory, and a red `cache expired` tag once the session has idled past Claude's 1-hour prompt cache
+- **Passthrough mode** -- type directly into a session without leaving the TUI
+- **Changed-files sidebar** -- a right-hand panel listing the files the selected session edited, with per-file `+/-` counts (live `git diff` while uncommitted, a persistent transcript estimate afterwards, shown faint); open any file in your editor. Only the main thread's edits are listed, not subagents'
+- **Detail popup** -- view session metadata (project, CWD, branch, status, session ID, tmux target, transcript file, slug, model, Claude Code version, start time / uptime, message count, and CPU/memory for live sessions)
+- **Usage statistics** -- rebuilt from your Claude Code transcripts: sessions, prompts, output and total tokens (each API response counted once; cache reads/writes and subagents included), top projects, prompts per day (per hour for Today), model share and busiest hour, filtered by All time / This week / Today. It only covers transcripts Claude Code still keeps on disk; per-file summaries are cached in `naviclaude/transcript-stats.gob` under your user cache dir (`~/Library/Caches` on macOS) so reopening it is fast
+
+## Managing sessions
+
+- **Session management** -- create new sessions (from an fzf-style directory picker, see below), kill existing ones after a `y` confirm, rename them, move them between tmux sessions, and resume closed sessions into any tmux session (or a brand-new one) via a target picker
+  - The directory picker searches the dirs under the current dir (6 levels) and your home dir (4 levels, hidden dirs skipped), plus your other sessions' dirs and, if installed, [zoxide](https://github.com/ajeetdsouza/zoxide) dirs
+  - It uses fzf's matching algorithm and extended syntax: `'exact`, `^prefix`, `suffix$`, `!exclude`
+- **Mouse support** -- click and double-click rows, drag sessions and groups to reorder or move windows between tmux sessions, right-click context menus, drag to copy preview text, right-click to paste into a session (see [Mouse](keys-and-mouse.md#mouse))
+- **Restore after restart** -- after a reboot or tmux restart, the first launch resumes the sessions that were running, back in the same pane when tmux-resurrect restored it (see [Restore after restart](usage.md#restore-after-restart))
+- **Attention alerts** -- a sound, a colored bell / check after the tmux window name and an optional desktop banner (click it to land on that session) when Claude needs you or finishes, even while naviClaude is closed (see [Notifications](notifications.md))
+
+## Customization
+
+- **11 built-in color themes** with a live theme picker, and an opt-in mode that follows the OS light / dark appearance (see [Themes](configuration.md#themes))
+- **Configurable key bindings** and layout options

@@ -1,0 +1,13 @@
+# naviClaude docs
+
+Reference pages for [naviClaude](../README.md).
+
+- [Installation](installation.md): requirements, Homebrew, manual install, and running as a floating pane or tmux popup
+- [Features](features.md): the full feature list
+- [Usage](usage.md): commands, title bar, status filters, preview search, sections, restore after restart
+- [Keys and mouse](keys-and-mouse.md): key bindings, mouse actions, context menus
+- [Configuration](configuration.md): config file, every option, themes, following the OS appearance
+- [Notifications](notifications.md): hooks, sounds, window markers, desktop banners
+- [Scripting](scripting.md): `list`, `wait`, `send` and the Claude Code skill
+
+[superpowers/](superpowers/) (`docs/superpowers/`) holds internal design notes.
