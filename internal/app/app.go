@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,10 +17,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/thbits/naviClaude/internal/agents"
 	"github.com/thbits/naviClaude/internal/attention"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/harness"
-	"github.com/thbits/naviClaude/internal/harness/claude"
 	"github.com/thbits/naviClaude/internal/preview"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/styles"
@@ -40,11 +41,19 @@ type activeSessionsMsg struct {
 	err    error
 }
 
-// historySessionsMsg carries the results of the slower history/closed scan.
+// activeSummariesMsg carries one agent's first prompts by session ID, for rows already shown.
+type activeSummariesMsg struct {
+	harness string
+	prompts map[string]string
+}
+
+// agentHistory is one agent's closed sessions: the recent ones and all of them.
+type agentHistory struct{ closed, all []*session.Session }
+
+// historySessionsMsg carries one agent's first history scan, the slow part of starting up.
 type historySessionsMsg struct {
-	closed []*session.Session
-	all    []*session.Session
-	err    error
+	harness string
+	history agentHistory
 }
 
 // sessionRefreshMsg carries the results of a full (combined) async session refresh.
@@ -53,6 +62,8 @@ type sessionRefreshMsg struct {
 	closed []*session.Session
 	all    []*session.Session
 	err    error
+
+	scanned map[string]agentHistory // fresh history per agent; one still on its first scan is absent
 }
 
 // previewCaptureMsg carries the result of an async preview capture.
@@ -190,6 +201,7 @@ type Model struct {
 	pendingNewTmuxCWD    string             // CWD for the tmux session being named
 	pendingDirAction     dirAction          // which flow opened the directory picker
 	pendingDirTmux       string             // target tmux session for the new-agent (n) flow
+	pendingDirHarness    string             // agent the new session starts with; Shift+Tab in the picker cycles it
 	renameSessionID      string             // session ID being renamed
 	renameGroup          string             // tmux session being renamed from its group header
 	pendingMoveSession   *session.Session   // live session whose window the picker moves to another tmux session
@@ -222,7 +234,9 @@ type Model struct {
 	// Animation
 	breathingFrame int
 	spinner        spinner.Model
-	loaded         bool // first history scan landed; the loading spinner stops
+	loaded         bool // every agent's first history scan landed; the loading spinner stops
+
+	history map[string]agentHistory // closed sessions per agent name; absent until its first scan lands
 
 	// Configuration
 	cfg                config.Config
@@ -298,10 +312,7 @@ func New(version string) Model {
 	}
 
 	tc := tmux.New()
-	registry := harness.NewRegistry(claude.New(claude.Options{
-		Command:      cfg.ClaudeCommand,
-		ProcessNames: cfg.ProcessNames,
-	}))
+	registry := agents.Build(cfg)
 
 	m := Model{
 		memo: &viewMemo{},
@@ -361,6 +372,13 @@ func New(version string) Model {
 	ttls[""] = registry.Default().Info().PromptCacheTTL
 	m.preview.SetCacheTTLs(ttls)
 	m.sidebar.SetContextLimitFunc(contextLimitFunc(registry))
+	// One agent draws nothing agent-specific, so a Claude-only list stays as it was.
+	if len(registry.All()) > 1 {
+		tags := agentTags(registry)
+		m.sidebar.SetAgents(tags)
+		m.search.SetAgents(tags)
+		m.preview.SetAgents(tags)
+	}
 
 	// Initialize loading spinner.
 	s := spinner.New()
@@ -414,6 +432,8 @@ func New(version string) Model {
 		m.fail(fmt.Errorf("keys: %s", strings.Join(msgs, "; ")))
 	} else if unknown := config.UnknownKeys(""); len(unknown) > 0 {
 		m.fail(fmt.Errorf("config: %s", strings.Join(unknown, "; ")))
+	} else if problems := agents.Problems(cfg); len(problems) > 0 {
+		m.fail(fmt.Errorf("config: %s", strings.Join(problems, "; ")))
 	}
 
 	return m
@@ -651,58 +671,70 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Fire the slower history scan.
 		return m, tea.Batch(m.refreshHistoryCmd(), saveCmd)
 
+	case activeSummariesMsg:
+		m.applySummaries(msg)
+		return m, nil
+
 	case historySessionsMsg:
-		m.loaded = true
-		if msg.err != nil {
-			m.err = msg.err
-		} else {
-			// Merge active + closed for the sidebar.
-			combined := make([]*session.Session, 0, len(m.activeSessions)+len(msg.closed))
-			combined = append(combined, m.activeSessions...)
-			combined = append(combined, msg.closed...)
-			m.sessions = combined
-			prevSel := m.selectionIdentity()
-			if !m.search.IsActive() {
-				m.sidebar.SetSessions(combined)
-			}
+		m.setHistory(msg.harness, msg.history)
+		m.loaded = m.historyLoaded()
+		closed, all := m.closedSessions(m.activeSessions)
 
-			// All sessions for search.
-			allCombined := make([]*session.Session, 0, len(m.activeSessions)+len(msg.all))
-			allCombined = append(allCombined, m.activeSessions...)
-			allCombined = append(allCombined, msg.all...)
-			m.allSessions = allCombined
-			m.search.SetSessions(allCombined)
+		// Merge active + closed for the sidebar.
+		combined := make([]*session.Session, 0, len(m.activeSessions)+len(closed))
+		combined = append(combined, m.activeSessions...)
+		combined = append(combined, closed...)
+		m.sessions = combined
+		prevSel := m.selectionIdentity()
+		if !m.search.IsActive() {
+			m.sidebar.SetSessions(combined)
+		}
 
-			// During search, push re-filtered results to sidebar.
-			if m.search.IsActive() {
-				m.sidebar.SetSessions(m.search.Results())
-			}
+		// All sessions for search.
+		allCombined := make([]*session.Session, 0, len(m.activeSessions)+len(all))
+		allCombined = append(allCombined, m.activeSessions...)
+		allCombined = append(allCombined, all...)
+		m.allSessions = allCombined
+		m.search.SetSessions(allCombined)
 
-			// The last focused session may be closed and appear only after the history
-			// scan; if it is still absent then, the default cursor stands.
-			restoreCmd := m.maybeRestoreLastSession()
-			m.restoredLastSession = true
-			restoreCmd = joinCmds(restoreCmd, m.applyPendingSelect())
-			if restoreCmd != nil {
-				return m, restoreCmd
-			}
-			if m.selectionIdentity() != prevSel && !m.selectionPending {
-				return m, m.afterSelectionChange()
-			}
-			if sel := m.sidebar.SelectedSession(); sel != nil {
-				m.preview.SetSession(sel)
-			}
+		// During search, push re-filtered results to sidebar.
+		if m.search.IsActive() {
+			m.sidebar.SetSessions(m.search.Results())
+		}
+
+		// The last focused session may be closed and appear only after its agent's
+		// history scan; if it is absent after the last one, the default cursor stands.
+		restoreCmd := m.maybeRestoreLastSession()
+		m.restoredLastSession = m.restoredLastSession || m.loaded
+		restoreCmd = joinCmds(restoreCmd, m.applyPendingSelect())
+		if restoreCmd != nil {
+			return m, restoreCmd
+		}
+		if m.selectionIdentity() != prevSel && !m.selectionPending {
+			return m, m.afterSelectionChange()
+		}
+		if sel := m.sidebar.SelectedSession(); sel != nil {
+			m.preview.SetSession(sel)
+		} else if group := m.sidebar.SelectedGroupName(); group != "" && !m.selectionPending {
+			// The Closed group grows as each agent's history lands.
+			m.preview.SetGroupSummary(group, m.sidebar.GroupSessions(group))
 		}
 		return m, nil
 
 	// -- Full combined refresh (from periodic ticker) -----------------------
 	case sessionRefreshMsg:
 		m.refreshInFlight = false
-		m.loaded = true
 		var cmd tea.Cmd
 		if msg.err != nil {
+			m.loaded = true
 			m.err = msg.err
 		} else {
+			for name, h := range msg.scanned {
+				m.setHistory(name, h)
+			}
+			m.keepSummaries(msg.active)
+			m.loaded = m.historyLoaded()
+			msg.closed, msg.all = m.closedSessions(msg.active)
 			cmd = joinCmds(m.applySessionRefresh(msg), m.applyPendingSelect())
 		}
 		return m, tea.Batch(cmd, m.clearSeenAttentionCmd())
@@ -1270,6 +1302,7 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.detail.Show(sess)
+		m.detail.SetAgent(m.agentLabel(sess))
 		m.mode = ModeDetail
 		m.statusbar.SetMode(ModeDetail.String())
 		return m, loadDetailDataCmd(m.harnessFor(sess), sess)
@@ -2005,6 +2038,11 @@ func (m Model) resolveNewSessionTarget() (tmuxSess, cwd string) {
 }
 
 func (m Model) createNewSession() (tea.Model, tea.Cmd) {
+	return m.createNewSessionWith(m.newSessionHarness().Info().Name)
+}
+
+// createNewSessionWith opens the directory picker for a new session of the named agent.
+func (m Model) createNewSessionWith(agent string) (tea.Model, tea.Cmd) {
 	tmuxSess, cwd := m.resolveNewSessionTarget()
 
 	if tmuxSess == "" {
@@ -2023,10 +2061,11 @@ func (m Model) createNewSession() (tea.Model, tea.Cmd) {
 	}
 	m.pendingDirAction = dirActionNewAgent
 	m.pendingDirTmux = tmuxSess
-	return m.openDirPicker(base, "New "+m.defaultInfo().Label+" session directory")
+	m.pendingDirHarness = agent
+	return m.openDirPicker(base, m.dirPickerTitle())
 }
 
-// createAgentSessionIn launches a new default-harness window in tmuxSess rooted at cwd.
+// createAgentSessionIn launches a new window of the picked agent in tmuxSess rooted at cwd.
 func (m Model) createAgentSessionIn(cwd, tmuxSess string) (tea.Model, tea.Cmd) {
 	if tmuxSess == "" {
 		m.err = fmt.Errorf("new session: cannot determine target tmux session")
@@ -2034,7 +2073,8 @@ func (m Model) createAgentSessionIn(cwd, tmuxSess string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	manager, client := m.manager, m.tmuxClient
-	h := m.registry.Default()
+	h := m.pendingHarness()
+	m.pendingDirHarness = ""
 	return m, func() tea.Msg {
 		target, err := manager.CreateNewWithTarget(cwd, tmuxSess, h.StartCommand(), h.Info().Name)
 		if err != nil {
@@ -2058,7 +2098,8 @@ func (m Model) createNewTmuxSession() (tea.Model, tea.Cmd) {
 		cwd, _ = os.UserHomeDir()
 	}
 	m.pendingDirAction = dirActionNewTmux
-	return m.openDirPicker(cwd, "New tmux session directory")
+	m.pendingDirHarness = m.newSessionHarness().Info().Name
+	return m.openDirPicker(cwd, m.dirPickerTitle())
 }
 
 // openDirPicker shows the directory picker rooted at base; candidates load off
@@ -2067,6 +2108,7 @@ func (m Model) openDirPicker(base, title string) (tea.Model, tea.Cmd) {
 	m.mode = ModeDirPicker
 	m.dirPicker.SetSize(m.width, m.height)
 	m.dirPicker.SetTitle(title)
+	m.dirPicker.SetAgentSwitch(m.multiAgent())
 	loadCmd := m.dirPicker.Show(base, m.sessionDirs())
 	m.statusbar.SetMode(ModeDirPicker.String())
 	return m, tea.Batch(m.dirPicker.Init(), loadCmd)
@@ -2087,13 +2129,14 @@ func (m Model) sessionDirs() []string {
 }
 
 // handleDirPickerKey drives the directory picker: typing filters, arrows/Tab
-// navigate, Enter selects, Esc cancels.
+// navigate, Shift+Tab switches agent, Enter selects, Esc cancels.
 func (m Model) handleDirPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.dirPicker.Hide()
 		m.pendingDirAction = dirActionNone
 		m.pendingDirTmux = ""
+		m.pendingDirHarness = ""
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
 		return m, nil
@@ -2108,6 +2151,9 @@ func (m Model) handleDirPickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "right", "tab":
 		return m, m.dirPicker.Descend()
+
+	case KeyCyclePanes:
+		return m.cycleDirAgent(), nil
 
 	case "left":
 		return m, m.dirPicker.Parent()
@@ -2132,6 +2178,7 @@ func (m Model) confirmDirSelection(dir string) (tea.Model, tea.Cmd) {
 
 	if dir == "" {
 		m.pendingDirTmux = ""
+		m.pendingDirHarness = ""
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
 		return m, nil
@@ -2163,7 +2210,8 @@ func (m Model) confirmDirSelection(dir string) (tea.Model, tea.Cmd) {
 func (m Model) confirmNewTmuxSession(name string) (tea.Model, tea.Cmd) {
 	cwd := m.pendingNewTmuxCWD
 	manager, client := m.manager, m.tmuxClient
-	h := m.registry.Default()
+	h := m.pendingHarness()
+	m.pendingDirHarness = ""
 	sessionName := strings.TrimSpace(name)
 	return m, func() tea.Msg {
 		tmuxSess, target, err := manager.CreateNewTmuxSession(cwd, h.StartCommand(), sessionName, h.Info().Name)
@@ -2263,6 +2311,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 
 	case "detail":
 		m.detail.Show(sess)
+		m.detail.SetAgent(m.agentLabel(sess))
 		m.mode = ModeDetail
 		m.statusbar.SetMode(ModeDetail.String())
 		return m, loadDetailDataCmd(m.harnessFor(sess), sess)
@@ -2343,81 +2392,160 @@ func buildActiveIDSet(active []*session.Session) map[string]bool {
 	return ids
 }
 
-// enrichActiveSummaries fills a missing Summary on each active session from its
-// harness's history index (first prompt).
-func enrichActiveSummaries(reg *harness.Registry, active []*session.Session) {
-	byHarness := partitionByHarness(reg, active)
-	for name, list := range byHarness {
-		h, _ := reg.Get(name)
-		hp, ok := harness.AsHistory(h)
-		if !ok {
-			continue
-		}
-		historyIndex, _ := hp.Summaries()
-		for _, s := range list {
-			if s.ID != "" {
-				if display, ok := historyIndex[s.ID]; ok && s.Summary == "" {
-					s.Summary = display
-				}
-			}
+// fillSummaries fills a missing Summary on active sessions of one agent from its first prompts.
+func fillSummaries(active []*session.Session, prompts map[string]string) {
+	for _, s := range active {
+		if s.Summary == "" && s.ID != "" {
+			s.Summary = session.Printable(prompts[s.ID])
 		}
 	}
 }
 
-// scanClosedAndAllSessions returns the time-windowed and full closed-session
-// lists in one pass per history-capable harness, excluding active IDs.
-func scanClosedAndAllSessions(reg *harness.Registry, closedHours float64, active []*session.Session) (closed, all []*session.Session) {
-	if reg == nil {
-		return nil, nil
+// loadPrompts returns an agent's first prompts by session ID, nil when every session in
+// active has its summary: an agent may parse its whole history to answer.
+func loadPrompts(h harness.HistoryProvider, active []*session.Session) map[string]string {
+	if !slices.ContainsFunc(active, func(s *session.Session) bool { return s.ID != "" && s.Summary == "" }) {
+		return nil
 	}
-	byHarness := partitionByHarness(reg, active)
-	for _, h := range reg.All() {
-		hp, ok := harness.AsHistory(h)
-		if !ok {
-			continue
+	prompts, _ := h.Summaries()
+	return prompts
+}
+
+// scanHistory lists an agent's closed sessions, excluding the active IDs.
+func scanHistory(h harness.HistoryProvider, closedHours float64, activeIDs map[string]bool) agentHistory {
+	closed, all, _ := h.ScanClosedAndAll(closedHours, activeIDs)
+	for _, s := range all { // closed shares its sessions
+		s.MakePrintable()
+	}
+	return agentHistory{closed: closed, all: all}
+}
+
+// historyAgent is a harness that lists closed sessions, and its name.
+type historyAgent struct {
+	name     string
+	provider harness.HistoryProvider
+}
+
+func (m Model) historyAgents() []historyAgent {
+	if m.registry == nil {
+		return nil
+	}
+	var out []historyAgent
+	for _, h := range m.registry.All() {
+		if hp, ok := harness.AsHistory(h); ok {
+			out = append(out, historyAgent{h.Info().Name, hp})
 		}
-		c, a, _ := hp.ScanClosedAndAll(closedHours, buildActiveIDSet(byHarness[h.Info().Name]))
-		closed = append(closed, c...)
-		all = append(all, a...)
+	}
+	return out
+}
+
+// setHistory records an agent's latest scan.
+func (m *Model) setHistory(name string, h agentHistory) {
+	if m.history == nil {
+		m.history = make(map[string]agentHistory)
+	}
+	m.history[name] = h
+}
+
+// historyLoaded reports whether every agent's first history scan has landed.
+func (m Model) historyLoaded() bool {
+	for _, a := range m.historyAgents() {
+		if _, ok := m.history[a.name]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// closedSessions joins the agents' histories in registry order, leaving out sessions
+// that are active: a scan can be older than the active list.
+func (m Model) closedSessions(active []*session.Session) (closed, all []*session.Session) {
+	live := make(map[string]bool, len(active))
+	for _, s := range active {
+		live[s.Key()] = true
+	}
+	pick := func(out, list []*session.Session) []*session.Session {
+		for _, s := range list {
+			if !live[s.Key()] {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	for _, a := range m.historyAgents() {
+		closed = pick(closed, m.history[a.name].closed)
+		all = pick(all, m.history[a.name].all)
 	}
 	return closed, all
+}
+
+// applySummaries completes the rows shown before their agent's history was read.
+func (m *Model) applySummaries(msg activeSummariesMsg) {
+	fillSummaries(partitionByHarness(m.registry, m.activeSessions)[msg.harness], msg.prompts)
+	if !m.search.IsActive() {
+		m.sidebar.SetSessions(m.sessions)
+	}
+}
+
+// keepSummaries carries known first prompts into a new scan, which has none for an agent
+// still on its first history scan.
+func (m Model) keepSummaries(active []*session.Session) {
+	known := make(map[string]string, len(m.activeSessions))
+	for _, s := range m.activeSessions {
+		known[s.Key()] = s.Summary
+	}
+	for _, s := range active {
+		if s.Summary == "" && s.ID != "" {
+			s.Summary = known[s.Key()]
+		}
+	}
 }
 
 // refreshActiveCmd performs the fast active-session scan only (no history).
 func (m Model) refreshActiveCmd() tea.Cmd {
 	detector := m.detector
-	reg := m.registry
 
 	return func() tea.Msg {
 		active, err := detector.Detect()
-		if err != nil {
-			return activeSessionsMsg{err: err}
-		}
-		enrichActiveSummaries(reg, active)
-		return activeSessionsMsg{active: active}
+		return activeSessionsMsg{active: active, err: err}
 	}
 }
 
-// refreshHistoryCmd performs the slower closed/history scan.
+// refreshHistoryCmd runs every agent's first history scan, each on its own so a slow one
+// holds back only its own sessions. The prompts of the rows already shown come first.
 func (m Model) refreshHistoryCmd() tea.Cmd {
-	reg := m.registry
 	closedHours := m.closedSessionHours
-	activeSessions := m.activeSessions
+	byHarness := partitionByHarness(m.registry, m.activeSessions)
 
-	return func() tea.Msg {
-		closed, all := scanClosedAndAllSessions(reg, closedHours, activeSessions)
-		return historySessionsMsg{
-			closed: closed,
-			all:    all,
+	var cmds []tea.Cmd
+	for _, a := range m.historyAgents() {
+		var active []*session.Session
+		for _, s := range byHarness[a.name] {
+			snap := *s // the UI may change s meanwhile
+			active = append(active, &snap)
 		}
+		cmds = append(cmds, tea.Sequence(
+			func() tea.Msg {
+				return activeSummariesMsg{harness: a.name, prompts: loadPrompts(a.provider, active)}
+			},
+			func() tea.Msg {
+				return historySessionsMsg{harness: a.name, history: scanHistory(a.provider, closedHours, buildActiveIDSet(active))}
+			},
+		))
 	}
+	return tea.Batch(cmds...)
 }
 
-// refreshSessionsCmd performs the full combined refresh (used by periodic ticker).
+// refreshSessionsCmd performs the full combined refresh (used by periodic ticker). It skips
+// the history of an agent still on its first scan, which would hold back every status.
 func (m Model) refreshSessionsCmd() tea.Cmd {
 	detector := m.detector
 	reg := m.registry
 	closedHours := m.closedSessionHours
+	ready := slices.DeleteFunc(m.historyAgents(), func(a historyAgent) bool {
+		_, scanned := m.history[a.name]
+		return !scanned
+	})
 
 	return func() tea.Msg {
 		active, err := detector.Detect()
@@ -2425,14 +2553,14 @@ func (m Model) refreshSessionsCmd() tea.Cmd {
 			return sessionRefreshMsg{err: err}
 		}
 
-		closed, all := scanClosedAndAllSessions(reg, closedHours, active)
-		enrichActiveSummaries(reg, active)
-
-		return sessionRefreshMsg{
-			active: active,
-			closed: closed,
-			all:    all,
+		byHarness := partitionByHarness(reg, active)
+		scanned := make(map[string]agentHistory, len(ready))
+		for _, a := range ready {
+			list := byHarness[a.name]
+			scanned[a.name] = scanHistory(a.provider, closedHours, buildActiveIDSet(list))
+			fillSummaries(list, loadPrompts(a.provider, list))
 		}
+		return sessionRefreshMsg{active: active, scanned: scanned}
 	}
 }
 

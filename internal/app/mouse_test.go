@@ -215,10 +215,10 @@ func TestContextMenuCopySessionName(t *testing.T) {
 	m, _ := clickModel(t)
 	var copied string
 	m.copyText = func(s string) error { copied = s; return nil }
-	sess := &session.Session{ID: "a2", PeerName: "tomhalo-0e", Status: session.StatusIdle}
+	sess := &session.Session{ID: "a2", PeerName: "me-0e", Status: session.StatusIdle}
 	next, _ := m.executeContextAction("copy_name", sess)
 	*m = next.(Model)
-	if copied != "tomhalo-0e" {
+	if copied != "me-0e" {
 		t.Errorf("copied %q, want the peer name", copied)
 	}
 	if selectedID(m) != "a1" {

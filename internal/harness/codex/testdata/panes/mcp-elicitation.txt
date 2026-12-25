@@ -1,0 +1,19 @@
+  >_ OpenAI Codex (v0.180.0)
+     /Users/me/work/app
+
+› Call the elic pick tool, then reply with what it returned.
+
+• I’ll look up the elic pick tool and call it.
+
+    ▸ Calling elic.pick
+
+  Field 1/1 (1 required unanswered)
+  Server: elic
+
+  What is your name?
+
+  name
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  › Type your answer
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  enter to submit | f6 to decline | esc to cancel

@@ -1,0 +1,14 @@
+{
+ "session_id": "01a2a9a1-8d7b-7f00-8ea3-9878e041fb43",
+ "turn_id": "01a2a9a1-aad9-76f3-a3a1-07bccdc5c2ef",
+ "transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-57-47-01a2a9a1-8d7b-7f00-8ea3-9878e041fb43.jsonl",
+ "agent_transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-57-54-01a2a9a1-a863-7942-9327-9924e1ba7330.jsonl",
+ "cwd": "/Users/me/work/app",
+ "hook_event_name": "SubagentStop",
+ "model": "gpt-6.2-astra",
+ "permission_mode": "default",
+ "stop_hook_active": false,
+ "agent_id": "01a2a9a1-a863-7942-9327-9924e1ba7330",
+ "agent_type": "default",
+ "last_assistant_message": "`sub`"
+}

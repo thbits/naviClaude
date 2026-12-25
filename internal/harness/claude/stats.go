@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/thbits/naviClaude/internal/stats"
@@ -15,9 +14,6 @@ const (
 	statsWeekDays = 7
 	statsAllDays  = 30
 )
-
-// statsMaxProjects caps the Top Projects list.
-const statsMaxProjects = 8
 
 // Compute builds Stats for filter ("all", "week", "today") from the session
 // transcripts under claudeDir/projects.
@@ -54,11 +50,7 @@ func periodStart(filter string, now time.Time) time.Time {
 	return time.Time{}
 }
 
-type projectAgg struct {
-	cwd      string
-	sessions int
-	prompts  int
-}
+type projectAgg struct{ sessions, prompts int }
 
 // aggregate folds per-file summaries into the period's Stats. Records copied
 // into forked sessions are counted once, by the file whose events start first.
@@ -169,7 +161,7 @@ func aggregate(files []transcriptFile, sums map[string]*transcriptSummary, filte
 		st.Prompts += prompts
 		pa := projects[cwd]
 		if pa == nil {
-			pa = &projectAgg{cwd: cwd}
+			pa = &projectAgg{}
 			projects[cwd] = pa
 		}
 		pa.sessions++
@@ -182,7 +174,16 @@ func aggregate(files []transcriptFile, sums map[string]*transcriptSummary, filte
 	if start.IsZero() && oldest > 0 {
 		st.Since = time.Unix(oldest, 0).In(now.Location())
 	}
-	st.Projects = rankProjects(projects, projectLabels(allCwds, home))
+	// Idle projects count too, so a label means the same directory under every filter.
+	for _, cwd := range allCwds {
+		if projects[cwd] == nil {
+			projects[cwd] = &projectAgg{}
+		}
+	}
+	for cwd, pa := range projects {
+		st.Dirs = append(st.Dirs, stats.DirCount{Dir: cwd, Sessions: pa.sessions, Prompts: pa.prompts})
+	}
+	st.Projects = stats.TopProjects(st.Dirs, home)
 	for i, n := range familyTokens {
 		if n > 0 {
 			st.Models = append(st.Models, stats.ModelUsageEntry{Family: modelFamilies[i], Tokens: n})
@@ -204,95 +205,4 @@ func projectCwd(f transcriptFile, s *transcriptSummary) string {
 		return s.Cwd
 	}
 	return filepath.Base(filepath.Dir(f.path))
-}
-
-// rankProjects orders projects by sessions then prompts. labels come from every
-// known project so a label means the same directory under every filter.
-func rankProjects(projects map[string]*projectAgg, labels map[string]string) []stats.ProjectCount {
-	out := make([]stats.ProjectCount, 0, len(projects))
-	for cwd, pa := range projects {
-		out = append(out, stats.ProjectCount{Name: labels[cwd], Sessions: pa.sessions, Prompts: pa.prompts})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Sessions != out[j].Sessions {
-			return out[i].Sessions > out[j].Sessions
-		}
-		if out[i].Prompts != out[j].Prompts {
-			return out[i].Prompts > out[j].Prompts
-		}
-		return out[i].Name < out[j].Name
-	})
-	if len(out) > statsMaxProjects {
-		out = out[:statsMaxProjects]
-	}
-	return out
-}
-
-// projectLabels gives each cwd the shortest trailing-path label no other cwd shares,
-// rooted at "~" under home; other absolute paths shown in full keep their "/".
-func projectLabels(cwds []string, home string) map[string]string {
-	segs := make(map[string][]string, len(cwds))
-	depth := make(map[string]int, len(cwds))
-	var uniq []string
-	for _, cwd := range cwds {
-		if _, ok := segs[cwd]; !ok {
-			segs[cwd] = pathSegments(cwd, home)
-			depth[cwd] = 1
-			uniq = append(uniq, cwd)
-		}
-	}
-	cwds = uniq
-	label := func(cwd string) string {
-		s := segs[cwd]
-		k := min(depth[cwd], len(s))
-		l := strings.Join(s[len(s)-k:], "/")
-		if k == len(s) && strings.HasPrefix(cwd, "/") && s[0] != "~" {
-			l = "/" + l
-		}
-		return l
-	}
-	for {
-		groups := map[string][]string{}
-		for _, cwd := range cwds {
-			groups[label(cwd)] = append(groups[label(cwd)], cwd)
-		}
-		grew := false
-		for _, g := range groups {
-			if len(g) < 2 {
-				continue
-			}
-			for _, cwd := range g {
-				if depth[cwd] < len(segs[cwd]) {
-					depth[cwd]++
-					grew = true
-				}
-			}
-		}
-		if !grew {
-			break
-		}
-	}
-	out := make(map[string]string, len(cwds))
-	for _, cwd := range cwds {
-		out[cwd] = label(cwd)
-	}
-	return out
-}
-
-func pathSegments(cwd, home string) []string {
-	var segs []string
-	rest := cwd
-	if home != "" && (cwd == home || strings.HasPrefix(cwd, home+"/")) {
-		segs = []string{"~"}
-		rest = strings.TrimPrefix(cwd, home)
-	}
-	for _, p := range strings.Split(rest, "/") {
-		if p != "" {
-			segs = append(segs, p)
-		}
-	}
-	if len(segs) == 0 {
-		return []string{cwd}
-	}
-	return segs
 }

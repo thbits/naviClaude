@@ -44,6 +44,7 @@ type SessionActivity struct {
 
 	LastAssistant time.Time     // timestamp of the latest assistant record
 	TurnEnded     bool          // the latest turn finished; only background work may remain
+	Failure       string        // the error the latest turn ended in, "" when it did not fail or the harness cannot tell
 	Agents        int           // subagents still running, foreground or background
 	Shells        int           // background shell commands still running
 	Monitors      int           // Monitor tool watches still running
@@ -51,6 +52,20 @@ type SessionActivity struct {
 	Model         string        // model id of the latest main-thread assistant record ("" when none in the tail)
 	Ultracode     bool          // the running process has ultracode (workflows on every task) on
 	Workflows     []WorkflowRun // Workflow tool runs still going, in launch order
+	AgentRuns     []AgentRun    // subagents running now, by name; harnesses that only count set Agents
+	Terms         Terms         // the harness's own words for its agents and shells
+}
+
+// AgentRun is one running subagent, named as its harness names it.
+type AgentRun struct {
+	Name   string // agent name, e.g. "explorer"
+	Detail string // what it was started for, "" when unknown
+}
+
+// Terms are a harness's words for its subagents and background shells; the zero value means Claude's.
+type Terms struct {
+	Agent string // singular noun for a subagent; "" means "agent"
+	Shell string // noun for a background shell or terminal; "" means "shell"
 }
 
 // WorkflowRun is a Workflow tool run in progress and the agents it has running.
@@ -65,8 +80,9 @@ func (a *SessionActivity) Background() Background {
 	if a == nil {
 		return Background{}
 	}
-	bg := Background{Agents: a.Agents, Shells: a.Shells, Monitors: a.Monitors, Ultracode: a.Ultracode,
-		Workflows: len(a.Workflows)}
+	// A harness that names its subagents need not count them too.
+	bg := Background{Agents: max(a.Agents, len(a.AgentRuns)), Shells: a.Shells, Monitors: a.Monitors, Ultracode: a.Ultracode,
+		Workflows: len(a.Workflows), AgentRuns: a.AgentRuns, Terms: a.Terms}
 	for _, w := range a.Workflows {
 		bg.WorkflowAgents += len(w.Agents)
 	}
@@ -78,10 +94,12 @@ type Background struct {
 	Agents         int
 	Shells         int
 	Monitors       int
-	Workflows      int  // Workflow tool runs still going
-	WorkflowAgents int  // agents those runs have running; counted apart from Agents
-	Thinking       bool // the main thread is mid-turn with no tool in flight
-	Ultracode      bool // ultracode is on; not background work, so Busy ignores it
+	Workflows      int        // Workflow tool runs still going
+	WorkflowAgents int        // agents those runs have running; counted apart from Agents
+	Thinking       bool       // the main thread is mid-turn with no tool in flight
+	Ultracode      bool       // ultracode is on; not background work, so Busy ignores it
+	AgentRuns      []AgentRun // subagents running now, by name
+	Terms          Terms      // the harness's words for its agents and shells; zero is Claude's
 }
 
 // Busy reports whether any subagent, shell, monitor or workflow is still running.

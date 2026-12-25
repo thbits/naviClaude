@@ -47,8 +47,19 @@ func (m *ContextMenuModel) Show(x, y int, s *session.Session, caps MenuCaps) {
 	m.skipSeparators(1) // ensure cursor is on a real item
 }
 
-// ShowGroup positions the menu for a group header naming tmux session name.
-func (m *ContextMenuModel) ShowGroup(x, y int, name string, collapsed, pinned bool) {
+// MenuAgent is an agent a new session can be started with.
+type MenuAgent struct {
+	Name  string // harness key, the suffix of the item's action
+	Label string
+}
+
+// NewInGroupAction is the group action that starts a session; with several agents
+// each item appends ":" and the agent's name.
+const NewInGroupAction = "new_in_group"
+
+// ShowGroup positions the menu for a group header naming tmux session name. Two or
+// more agents get one "New ... session here" item each, the first being the default.
+func (m *ContextMenuModel) ShowGroup(x, y int, name string, collapsed, pinned bool, agents ...MenuAgent) {
 	m.visible = true
 	m.x, m.y = x, y
 	m.session = nil
@@ -62,13 +73,23 @@ func (m *ContextMenuModel) ShowGroup(x, y int, name string, collapsed, pinned bo
 	if pinned {
 		pin = "Unpin"
 	}
-	m.items = []MenuItem{
-		{Label: "Rename tmux session", Shortcut: "r", Action: "rename_group"},
-		{Label: "New session here", Shortcut: "n", Action: "new_in_group"},
-		{Label: pin, Shortcut: "p", Action: "pin_group"},
-		{IsSep: true},
-		{Label: toggle, Shortcut: "Enter", Action: "toggle_group"},
+	m.items = []MenuItem{{Label: "Rename tmux session", Shortcut: "r", Action: "rename_group"}}
+	if len(agents) < 2 {
+		m.items = append(m.items, MenuItem{Label: "New session here", Shortcut: "n", Action: NewInGroupAction})
+	} else {
+		for i, a := range agents {
+			item := MenuItem{Label: "New " + a.Label + " session here", Action: NewInGroupAction + ":" + a.Name}
+			if i == 0 {
+				item.Shortcut = "n" // the key starts the default agent
+			}
+			m.items = append(m.items, item)
+		}
 	}
+	m.items = append(m.items,
+		MenuItem{Label: pin, Shortcut: "p", Action: "pin_group"},
+		MenuItem{IsSep: true},
+		MenuItem{Label: toggle, Shortcut: "Enter", Action: "toggle_group"},
+	)
 }
 
 // Group returns the tmux session a group-header menu was opened for, or "".

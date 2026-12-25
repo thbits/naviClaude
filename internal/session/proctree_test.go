@@ -5,13 +5,7 @@ import (
 )
 
 func TestProcessTreeStats(t *testing.T) {
-	tree := &ProcessTree{
-		children: make(map[int][]int),
-		names:    make(map[int]string),
-		ppid:     make(map[int]int),
-		cpu:      map[int]float64{100: 12.5},
-		rss:      map[int]float64{100: 51200}, // 50 MB in KB
-	}
+	tree := NewProcessTree([]Proc{{PID: 100, CPU: 12.5, RSSKB: 51200}}) // 50 MB in KB
 
 	cpu, mem := tree.Stats(100)
 	if cpu != 12.5 {
@@ -29,18 +23,12 @@ func TestProcessTreeStats(t *testing.T) {
 }
 
 func TestProcessTreeIsAncestorOf(t *testing.T) {
-	tree := &ProcessTree{
-		children: make(map[int][]int),
-		names:    make(map[int]string),
-		ppid: map[int]int{
-			10: 1,
-			20: 10,
-			30: 20,
-			40: 30,
-		},
-		cpu: make(map[int]float64),
-		rss: make(map[int]float64),
-	}
+	tree := NewProcessTree([]Proc{
+		{PID: 10, PPID: 1},
+		{PID: 20, PPID: 10},
+		{PID: 30, PPID: 20},
+		{PID: 40, PPID: 30},
+	})
 
 	tests := []struct {
 		name     string
@@ -68,22 +56,12 @@ func TestProcessTreeIsAncestorOf(t *testing.T) {
 }
 
 func TestProcessTreeFindMatchingDescendant(t *testing.T) {
-	tree := &ProcessTree{
-		children: map[int][]int{
-			1:  {10},
-			10: {20, 30},
-			20: {40},
-		},
-		names: map[int]string{
-			10: "bash",
-			20: "node",
-			30: "claude",
-			40: "python",
-		},
-		ppid: make(map[int]int),
-		cpu:  make(map[int]float64),
-		rss:  make(map[int]float64),
-	}
+	tree := NewProcessTree([]Proc{
+		{PID: 10, PPID: 1, Name: "bash"},
+		{PID: 20, PPID: 10, Name: "node"},
+		{PID: 30, PPID: 10, Name: "claude"},
+		{PID: 40, PPID: 20, Name: "python"},
+	})
 
 	matchClaude := func(name string) bool { return name == "claude" }
 

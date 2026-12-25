@@ -1,7 +1,6 @@
 package attention
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,36 +11,9 @@ import (
 	"time"
 
 	"github.com/thbits/naviClaude/internal/config"
-	"github.com/thbits/naviClaude/internal/harness/claude"
+	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/notify"
 )
-
-func TestClassify(t *testing.T) {
-	bg := []json.RawMessage{json.RawMessage(`{"id":"x"}`)}
-	cases := []struct {
-		p    Payload
-		want Kind
-	}{
-		{Payload{HookEventName: "PermissionRequest"}, KindAttention},
-		{Payload{HookEventName: "Notification", NotificationType: "permission_prompt"}, KindAttention},
-		{Payload{HookEventName: "Notification", NotificationType: "elicitation_dialog"}, KindAttention},
-		{Payload{HookEventName: "Notification", NotificationType: "idle_prompt"}, KindIgnore},
-		{Payload{HookEventName: "Notification", NotificationType: "agent_completed"}, KindIgnore},
-		{Payload{HookEventName: "PreToolUse", ToolName: "AskUserQuestion"}, KindAttention},
-		{Payload{HookEventName: "PreToolUse", ToolName: "Bash"}, KindIgnore},
-		{Payload{HookEventName: "Stop"}, KindDone},
-		{Payload{HookEventName: "Stop", BackgroundTasks: bg}, KindIgnore},
-		{Payload{HookEventName: "StopFailure"}, KindDone},
-		{Payload{HookEventName: "UserPromptSubmit"}, KindBusy},
-		{Payload{HookEventName: "SessionEnd"}, KindClear},
-		{Payload{HookEventName: "SubagentStop"}, KindIgnore},
-	}
-	for _, c := range cases {
-		if got := Classify(c.p); got != c.want {
-			t.Errorf("Classify(%+v) = %q, want %q", c.p, got, c.want)
-		}
-	}
-}
 
 const settingsFixture = `{
   "env": {
@@ -260,18 +232,18 @@ func (f *fakeTmux) windowName() string {
 type testEngine struct {
 	*engine
 	fake   *fakeTmux
-	status func() claude.NativeState
+	status func() harness.LiveState
 	played []notify.Sound
 	clock  time.Time
 }
 
-func newTestEngine(status func() claude.NativeState) *testEngine {
+func newTestEngine(status func() harness.LiveState) *testEngine {
 	te := &testEngine{fake: newFakeTmux(), status: status, clock: time.Unix(1000, 0)}
 	cfg := config.DefaultConfig().Notifications
 	te.engine = &engine{
 		tmux:    te.fake,
 		cfg:     cfg,
-		native:  func(string) (claude.NativeState, bool) { return te.status(), true },
+		native:  func(harness.LiveQuery) (harness.LiveState, bool) { return te.status(), true },
 		play:    func(s notify.Sound, _ string, _ float64) error { te.played = append(te.played, s); return nil },
 		now:     func() time.Time { return te.clock },
 		sleep:   func(d time.Duration) { te.clock = te.clock.Add(d) },
@@ -279,6 +251,8 @@ func newTestEngine(status func() claude.NativeState) *testEngine {
 		logf:    func(string, ...any) {},
 		poll:    500 * time.Millisecond,
 		maxLife: time.Minute,
+
+		fallbackTitle: "Claude Code",
 	}
 	return te
 }
@@ -286,19 +260,19 @@ func newTestEngine(status func() claude.NativeState) *testEngine {
 func TestRaiseWaitingMarksWindowThenClearsWhenAnswered(t *testing.T) {
 	polls := 0
 	var te *testEngine
-	te = newTestEngine(func() claude.NativeState {
+	te = newTestEngine(func() harness.LiveState {
 		polls++
 		if polls == 2 {
 			// Read 1 is the confirm; read 2 is the watcher's first poll.
 			if got := te.fake.windowName(); got != markedName("cc", config.DefaultConfig().Notifications.WaitingMarker) {
 				t.Errorf("window while waiting = %q, want %q", got, markedName("cc", config.DefaultConfig().Notifications.WaitingMarker))
 			}
-			return claude.NativeState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
+			return harness.LiveState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
 		}
 		if polls < 4 {
-			return claude.NativeState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
+			return harness.LiveState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
 		}
-		return claude.NativeState{Status: "busy", UpdatedAt: 9}
+		return harness.LiveState{Status: "busy", UpdatedAt: 9}
 	})
 	te.fake.focused = false
 
@@ -319,7 +293,7 @@ func TestRaiseWaitingMarksWindowThenClearsWhenAnswered(t *testing.T) {
 }
 
 func TestRaiseSkipsWhenAutoApproved(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState { return claude.NativeState{Status: "busy"} })
+	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "busy"} })
 	te.Raise(KindAttention, "%1", "sid")
 	if len(te.played) != 0 || te.fake.windowName() != "cc" {
 		t.Errorf("auto-approved prompt rang %v / window %q", te.played, te.fake.windowName())
@@ -327,8 +301,8 @@ func TestRaiseSkipsWhenAutoApproved(t *testing.T) {
 }
 
 func TestRaiseWhileFocusedRingsOnceWithoutMarker(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState {
-		return claude.NativeState{Status: "waiting", UpdatedAt: 7}
+	te := newTestEngine(func() harness.LiveState {
+		return harness.LiveState{Status: "waiting", UpdatedAt: 7}
 	})
 	te.fake.panes["%1"].onScreen = true
 	te.Raise(KindAttention, "%1", "sid")
@@ -343,7 +317,7 @@ func TestRaiseWhileFocusedRingsOnceWithoutMarker(t *testing.T) {
 }
 
 func TestDoneSilentWhenFocused(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState { return claude.NativeState{Status: "idle", UpdatedAt: 3} })
+	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "idle", UpdatedAt: 3} })
 	te.fake.panes["%1"].onScreen = true
 	te.Raise(KindDone, "%1", "sid")
 	if len(te.played) != 0 {
@@ -354,7 +328,7 @@ func TestDoneSilentWhenFocused(t *testing.T) {
 func TestDoneInBackgroundClearsOnVisit(t *testing.T) {
 	var te *testEngine
 	polls := 0
-	te = newTestEngine(func() claude.NativeState {
+	te = newTestEngine(func() harness.LiveState {
 		polls++
 		if polls == 3 {
 			if got := te.fake.windowName(); got != markedName("cc", config.DefaultConfig().Notifications.DoneMarker) {
@@ -363,7 +337,7 @@ func TestDoneInBackgroundClearsOnVisit(t *testing.T) {
 			te.fake.panes["%1"].onScreen = true // user switches to the pane
 			te.fake.focused = true
 		}
-		return claude.NativeState{Status: "idle", UpdatedAt: 3}
+		return harness.LiveState{Status: "idle", UpdatedAt: 3}
 	})
 	te.fake.focused = false
 	te.Raise(KindDone, "%1", "sid")
@@ -382,15 +356,15 @@ func TestDoneWaitsOutSlowStopHook(t *testing.T) {
 	var te *testEngine
 	var hooksDone time.Time
 	sawMarker := false
-	te = newTestEngine(func() claude.NativeState {
+	te = newTestEngine(func() harness.LiveState {
 		if te.clock.Before(hooksDone) {
-			return claude.NativeState{Status: "busy", UpdatedAt: 2} // another Stop hook still running
+			return harness.LiveState{Status: "busy", UpdatedAt: 2} // another Stop hook still running
 		}
 		if te.fake.panes["%1"].opts[optAttn] == Done {
 			sawMarker = te.fake.windowName() == markedName("cc", config.DefaultConfig().Notifications.DoneMarker)
 			te.fake.panes["%1"].onScreen, te.fake.focused = true, true // user switches to the pane
 		}
-		return claude.NativeState{Status: "idle", UpdatedAt: 3}
+		return harness.LiveState{Status: "idle", UpdatedAt: 3}
 	})
 	hooksDone = te.clock.Add(45 * time.Second)
 	te.fake.focused = false
@@ -407,12 +381,12 @@ func TestDoneWaitsOutSlowStopHook(t *testing.T) {
 func TestDoneDroppedWhenNewPromptDuringStopHooks(t *testing.T) {
 	var te *testEngine
 	reads := 0
-	te = newTestEngine(func() claude.NativeState {
+	te = newTestEngine(func() harness.LiveState {
 		reads++
 		if reads == 20 {
 			te.fake.panes["%1"].opts[optBusy] = "next" // UserPromptSubmit for a queued prompt
 		}
-		return claude.NativeState{Status: "busy", UpdatedAt: 2}
+		return harness.LiveState{Status: "busy", UpdatedAt: 2}
 	})
 	te.fake.focused = false
 	te.fake.panes["%1"].opts[optBusy] = "turn"
@@ -426,7 +400,7 @@ func TestDoneDroppedWhenNewPromptDuringStopHooks(t *testing.T) {
 }
 
 func TestDoneGivesUpWhenStopHooksNeverFinish(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState { return claude.NativeState{Status: "busy", UpdatedAt: 2} })
+	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "busy", UpdatedAt: 2} })
 	te.fake.focused = false
 	start := te.clock
 	te.Raise(KindDone, "%1", "sid")
@@ -469,7 +443,7 @@ func TestUserRenameWhileMarkedIsKept(t *testing.T) {
 }
 
 func TestCooldownAcrossSessions(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState { return claude.NativeState{Status: "waiting", UpdatedAt: 7} })
+	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "waiting", UpdatedAt: 7} })
 	te.fake.panes["%1"].onScreen, te.fake.panes["%2"].onScreen = true, true
 	te.Raise(KindAttention, "%1", "a")
 	te.Raise(KindAttention, "%2", "b")
@@ -481,14 +455,14 @@ func TestCooldownAcrossSessions(t *testing.T) {
 func TestClosedPaneDropsWindowMarker(t *testing.T) {
 	var te *testEngine
 	polls := 0
-	te = newTestEngine(func() claude.NativeState {
+	te = newTestEngine(func() harness.LiveState {
 		polls++
 		if polls == 2 {
 			te.fake.mu.Lock()
 			delete(te.fake.panes, "%1") // pane killed without SessionEnd
 			te.fake.mu.Unlock()
 		}
-		return claude.NativeState{Status: "waiting", UpdatedAt: 7}
+		return harness.LiveState{Status: "waiting", UpdatedAt: 7}
 	})
 	te.fake.focused = false
 	te.Raise(KindAttention, "%1", "sid")
@@ -513,7 +487,7 @@ func TestBusyMarksWindowUntilTurnEnds(t *testing.T) {
 	status := []string{"idle", "busy", "waiting", "busy", "idle"} // stale idle, then the turn
 	polls := 0
 	var te *testEngine
-	te = newTestEngine(func() claude.NativeState {
+	te = newTestEngine(func() harness.LiveState {
 		want := marks.BusyMarker
 		if status[polls] == "waiting" {
 			te.fake.panes["%1"].opts[optAttn] = Waiting
@@ -525,7 +499,7 @@ func TestBusyMarksWindowUntilTurnEnds(t *testing.T) {
 		if got := te.fake.windowName(); got != markedName("cc", want) {
 			t.Errorf("poll %d (%s): window = %q, want %q marker", polls, status[polls], got, want)
 		}
-		st := claude.NativeState{Status: status[polls]}
+		st := harness.LiveState{Status: status[polls]}
 		polls++
 		return st
 	})
@@ -539,7 +513,7 @@ func TestBusyMarksWindowUntilTurnEnds(t *testing.T) {
 }
 
 func TestDoneReplacesBusy(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState { return claude.NativeState{Status: "idle", UpdatedAt: 3} })
+	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "idle", UpdatedAt: 3} })
 	te.fake.panes["%1"].opts[optBusy] = "tok"
 	te.fake.panes["%1"].onScreen = true
 	te.Raise(KindDone, "%1", "sid")
@@ -590,5 +564,54 @@ func TestMarkDoneMarksWindowAndDropsToken(t *testing.T) {
 	te.Clear("%1")
 	if got := te.fake.windowName(); got != "cc" {
 		t.Errorf("window after clear = %q, want %q", got, "cc")
+	}
+}
+
+// Another Stop hook can keep the turn open past the event, so the plan prompt shows up later.
+func TestDoneThatEndsInAPlanPromptRaisesAttention(t *testing.T) {
+	marks := config.DefaultConfig().Notifications
+	run := func(reason string, slowHook time.Duration, nextTurn bool) (*testEngine, []notify.Banner, string) {
+		var te *testEngine
+		var banners []notify.Banner
+		var ready time.Time
+		seen := ""
+		te = newTestEngine(func() harness.LiveState {
+			if te.clock.Before(ready) {
+				return harness.LiveState{Status: harness.StatusBusy}
+			}
+			if nextTurn {
+				te.fake.panes["%1"].opts[optBusy] = "next"
+			}
+			if te.fake.panes["%1"].opts[optAttn] != "" {
+				seen = te.fake.windowName()
+			}
+			return harness.LiveState{Status: harness.StatusWaiting, WaitingFor: reason}
+		})
+		ready = te.clock.Add(slowHook)
+		te.engine.banner = func(b notify.Banner) error { banners = append(banners, b); return nil }
+		te.engine.event = eventInfo{Title: "Fix login", Detail: "Finished"}
+		te.fake.focused = false
+		te.fake.panes["%1"].opts[optBusy] = "turn"
+		te.Raise(KindDone, "%1", "sid")
+		return te, banners, seen
+	}
+	for _, slowHook := range []time.Duration{0, 5 * time.Second} {
+		te, banners, window := run(harness.WaitingPlan, slowHook, false)
+		if len(te.played) != 1 || te.played[0] != notify.Request {
+			t.Errorf("hook %v: played %v, want [request]", slowHook, te.played)
+		}
+		if len(banners) != 1 || banners[0].Title != "Fix login" || banners[0].Message != "Needs you: plan approval" {
+			t.Errorf("hook %v: banners = %+v", slowHook, banners)
+		}
+		if window != markedName("cc", marks.WaitingMarker) {
+			t.Errorf("hook %v: window = %q, want the waiting marker", slowHook, window)
+		}
+	}
+	// Other prompts fire their own hook, and a new prompt means the turn moved on.
+	if te, _, _ := run("permission prompt", 5*time.Second, false); len(te.played) != 0 {
+		t.Errorf("a prompt with its own hook rang %v", te.played)
+	}
+	if te, _, _ := run(harness.WaitingPlan, 5*time.Second, true); len(te.played) != 0 {
+		t.Errorf("a turn that moved on rang %v", te.played)
 	}
 }

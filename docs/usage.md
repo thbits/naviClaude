@@ -25,7 +25,7 @@ Other commands:
 naviclaude open [-c client] [-t pane] [-popup]   # open over the current window (floating pane or popup)
 naviclaude focus <pane-or-session-id>            # show naviClaude with that session selected and focused (what a clicked banner runs)
 naviclaude --select <pane-or-session-id>         # start with that session selected and focused (tmux pane id like %12, or a session id)
-naviclaude hooks install | status | uninstall    # attention alerts (see Notifications); no argument = status
+naviclaude hooks install | status | uninstall [claude|codex|pi|all]   # attention alerts (see Notifications); no action = status, no agent = every agent in use
 naviclaude notify test [request|done] [system|terminal]   # fire a sample desktop banner
 naviclaude sound request | done                  # preview the alert sounds
 naviclaude list [--json]                         # live sessions and their status (see Scripting)
@@ -61,7 +61,7 @@ Errors and notices briefly replace the hints.
 
 All matches are highlighted and the current one stands out; the preview scrolls to it and the header shows its position (`3/17`). `Enter` closes the input and keeps the matches: until you press `Esc`, `n` / `N` step to the next / previous match instead of starting a new session, and the footer says so. The search ends when you select another session or focus the pane.
 
-A live Claude pane keeps its transcript out of tmux history, so only the text on its screen is searchable; scroll it (`Ctrl+U` / `Ctrl+D`) and the matches follow.
+A live agent pane keeps its transcript out of tmux history, so only the text on its screen is searchable; scroll it (`Ctrl+U` / `Ctrl+D`) and the matches follow.
 
 ## Sections
 
@@ -81,7 +81,7 @@ Closed sessions sit in a separate Closed group: always last, collapsed until you
 
 ## Restore after restart
 
-While naviClaude is open it records which conversation runs in which tmux pane, in `naviclaude/live-sessions.json` under your user cache dir (`~/Library/Caches` on macOS), one list per tmux server. The first time you open naviClaude on a new tmux server (after a reboot or `tmux kill-server`), it resumes each recorded session with `claude --resume <id>`:
+While naviClaude is open it records which conversation runs in which tmux pane, in `naviclaude/live-sessions.json` under your user cache dir (`~/Library/Caches` on macOS), one list per tmux server. The first time you open naviClaude on a new tmux server (after a reboot or `tmux kill-server`), it resumes each recorded session with `claude --resume <id>` (or [the agent's own command](codex-and-pi.md)):
 
 - in the **same pane**, when it is back as a plain shell in the same directory ([tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) / continuum restore panes like this);
 - otherwise in a **new window** of the same tmux session;

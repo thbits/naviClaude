@@ -1,6 +1,6 @@
-// Package attention turns Claude Code hook events into sounds and tmux window
-// markers. Claude's status file is the truth: hooks only trigger a check, and a
-// short-lived detached watcher clears the marker once the user is no longer needed.
+// Package attention turns agent hook events into sounds and tmux window markers.
+// The agent's live state is the truth: hooks only trigger a check, and a short-lived
+// detached watcher clears the marker once the user is no longer needed.
 package attention
 
 import (
@@ -15,25 +15,26 @@ import (
 	"time"
 
 	"github.com/thbits/naviClaude/internal/config"
-	"github.com/thbits/naviClaude/internal/harness/claude"
+	"github.com/thbits/naviClaude/internal/harness"
+	"github.com/thbits/naviClaude/internal/hookfile"
 	"github.com/thbits/naviClaude/internal/notify"
 )
 
 // Attention values stored in the pane's @naviclaude_attn option.
 const (
-	Waiting = "waiting" // Claude is blocked on the user
+	Waiting = "waiting" // the agent is blocked on the user
 	Done    = "done"    // a turn finished while the user was elsewhere
 )
 
 // Kind is what a hook event asks the engine to do.
-type Kind string
+type Kind = harness.EventKind
 
 const (
-	KindIgnore    Kind = ""
-	KindAttention Kind = "attention"
-	KindDone      Kind = "done"
-	KindBusy      Kind = "busy"
-	KindClear     Kind = "clear"
+	KindIgnore    = harness.EventIgnore
+	KindAttention = harness.EventAttention
+	KindDone      = harness.EventDone
+	KindBusy      = harness.EventBusy
+	KindClear     = harness.EventClear
 )
 
 // busyGrace is how long a new turn may still read as idle before it starts.
@@ -43,60 +44,72 @@ const busyGrace = 3 * time.Second
 // hooks, which keep Claude "busy" after the Stop event until they finish.
 const stopHookWait = 10 * time.Minute
 
-// headlessHook reports a hook from a `claude -p` or SDK run nested in another session's pane;
-// an interactive claude can inherit the sdk-* entrypoint, so its session must confirm.
-func headlessHook(sessionID string) bool {
-	return strings.HasPrefix(os.Getenv("CLAUDE_CODE_ENTRYPOINT"), "sdk-") && claude.HeadlessSession(sessionID)
-}
-
 // engine holds the injectable dependencies; tests swap them out.
 type engine struct {
-	tmux    tmuxAPI
-	cfg     config.Notifications
-	native  func(sessionID string) (claude.NativeState, bool)
-	play    func(notify.Sound, string, float64) error
-	banner  func(notify.Banner) error // nil: no desktop banners
-	event   eventInfo
-	now     func() time.Time
-	sleep   func(time.Duration)
-	lock    func() func()
-	logf    func(format string, args ...any)
-	poll    time.Duration // watcher poll interval
-	maxLife time.Duration // watcher gives up after this long
-	nested  bool          // hooks of a headless run nested in another session's pane
+	tmux          tmuxAPI
+	cfg           config.Notifications
+	native        func(q harness.LiveQuery) (harness.LiveState, bool) // nil or no answer: no live state
+	play          func(notify.Sound, string, float64) error
+	banner        func(notify.Banner) error // nil: no desktop banners
+	event         eventInfo
+	now           func() time.Time
+	sleep         func(time.Duration)
+	lock          func() func()
+	logf          func(format string, args ...any)
+	poll          time.Duration // watcher poll interval
+	maxLife       time.Duration // watcher gives up after this long
+	nested        bool          // hooks of a headless run nested in another session's pane
+	pid           int           // agent process of the session, 0 when unknown
+	fallbackTitle string        // banner title when the event names none
 }
 
-func newEngine(cfg config.Notifications) *engine {
-	return &engine{
-		tmux:    execTmux{},
-		cfg:     cfg,
-		native:  func(id string) (claude.NativeState, bool) { return claude.ReadNativeState(0, id) },
-		play:    notify.Play,
-		banner:  desktopBanner(cfg.Desktop, cfg.Click),
-		now:     time.Now,
-		sleep:   time.Sleep,
-		lock:    fileLock,
-		logf:    debugLogf,
-		poll:    time.Second, // each poll forks tmux; the marker needn't clear faster
-		maxLife: 12 * time.Hour,
+// newEngine builds an engine for h's hook events; h may be nil for pane-only clears.
+func newEngine(cfg config.Notifications, h harness.Harness) *engine {
+	e := &engine{
+		tmux:          execTmux{},
+		cfg:           cfg,
+		play:          notify.Play,
+		banner:        desktopBanner(cfg.Desktop, cfg.Click),
+		now:           time.Now,
+		sleep:         time.Sleep,
+		lock:          fileLock,
+		logf:          debugLogf,
+		poll:          time.Second, // each poll forks tmux; the marker needn't clear faster
+		maxLife:       12 * time.Hour,
+		fallbackTitle: "Claude Code",
 	}
-}
-
-// newHookEngine is newEngine for a hook event of sessionID.
-func newHookEngine(cfg config.Notifications, sessionID string) *engine {
-	e := newEngine(cfg)
-	e.nested = headlessHook(sessionID)
+	if h != nil {
+		if sp, ok := harness.AsState(h); ok {
+			e.native = sp.LiveState
+		}
+		if label := h.Info().Label; label != "" {
+			e.fallbackTitle = label
+		}
+	}
 	return e
 }
 
-// confirm waits for Claude's status to match want, giving the UI time to draw (or
-// auto-approve) the dialog; without a status file it trusts the event after window.
-func (e *engine) confirm(sessionID string, want func(status string) bool, window time.Duration) (claude.NativeState, bool) {
+// query identifies the session of pane to the harness's state provider.
+func (e *engine) query(pane, sessionID string) harness.LiveQuery {
+	return harness.LiveQuery{PID: e.pid, SessionID: sessionID, PaneID: pane}
+}
+
+// live asks the state provider about pane's session; without a provider there is no answer.
+func (e *engine) live(pane, sessionID string) (harness.LiveState, bool) {
+	if e.native == nil {
+		return harness.LiveState{}, false
+	}
+	return e.native(e.query(pane, sessionID))
+}
+
+// confirm waits for the agent's live state to match want, giving the UI time to draw
+// (or auto-approve) the dialog; without a state answer it trusts the event after window.
+func (e *engine) confirm(pane, sessionID string, want func(status string) bool, window time.Duration) (harness.LiveState, bool) {
 	deadline := e.now().Add(window)
-	var st claude.NativeState
+	var st harness.LiveState
 	var ok bool
 	for {
-		st, ok = e.native(sessionID)
+		st, ok = e.live(pane, sessionID)
 		if ok && want(st.Status) {
 			return st, true
 		}
@@ -123,9 +136,13 @@ func (e *engine) Raise(kind Kind, pane, sessionID string) {
 			turn = ps.Busy
 		}
 	}
-	st, ok := e.confirm(sessionID, want, window)
-	if !ok && kind == KindDone && st.Status == "busy" {
+	st, ok := e.confirm(pane, sessionID, want, window)
+	if !ok && kind == KindDone && (st.Status == harness.StatusBusy || planReady(st)) {
 		st, ok = e.awaitStopHooks(pane, sessionID, turn)
+	}
+	if ok && kind == KindDone && planReady(st) {
+		kind, attn, sound = KindAttention, Waiting, notify.Request
+		e.event.Detail = "" // it says the turn finished
 	}
 	if !ok {
 		e.logf("%s %s: native status %q, not raising", kind, pane, st.Status)
@@ -184,29 +201,35 @@ func (e *engine) Raise(kind Kind, pane, sessionID string) {
 	}
 }
 
-// awaitStopHooks waits for Claude to go idle once the remaining Stop hooks finish.
-// A new prompt (fresh busy token) or any status besides busy means the turn moved on.
-func (e *engine) awaitStopHooks(pane, sessionID, turn string) (claude.NativeState, bool) {
+// awaitStopHooks waits for the agent to go idle, or show its plan, once the remaining Stop
+// hooks finish. A new prompt (fresh busy token) or any other status means the turn moved on.
+func (e *engine) awaitStopHooks(pane, sessionID, turn string) (harness.LiveState, bool) {
 	deadline := e.now().Add(stopHookWait)
 	for e.now().Before(deadline) {
 		e.sleep(e.poll)
-		st, ok := e.native(sessionID)
-		if !ok || (st.Status != "busy" && !isIdle(st.Status)) {
+		st, ok := e.live(pane, sessionID)
+		over := isIdle(st.Status) || planReady(st)
+		if !ok || (st.Status != harness.StatusBusy && !over) {
 			return st, false
 		}
 		cur, err := e.tmux.Pane(pane)
 		if err != nil || (cur.Busy != "" && cur.Busy != turn) {
 			return st, false
 		}
-		if isIdle(st.Status) {
+		if over {
 			return st, true
 		}
 	}
-	return claude.NativeState{Status: "busy"}, false
+	return harness.LiveState{Status: harness.StatusBusy}, false
 }
 
-func isWaiting(status string) bool { return status == "waiting" }
-func isIdle(status string) bool    { return status == "idle" || status == "shell" }
+func isWaiting(status string) bool { return status == harness.StatusWaiting }
+func isIdle(status string) bool    { return status == harness.StatusIdle || status == "shell" }
+
+// planReady reports a finished turn whose plan waits for the user.
+func planReady(st harness.LiveState) bool {
+	return isWaiting(st.Status) && st.WaitingFor == harness.WaitingPlan
+}
 
 // claimRing enforces the global cooldown between sounds. Call with the lock held.
 func (e *engine) claimRing() bool {
@@ -237,12 +260,12 @@ func (e *engine) watch(pane, window, sessionID, attn, token string) {
 			return
 		}
 		resolved := ps.OnScreen && e.tmux.SessionFocused(ps.Session)
-		if st, ok := e.native(sessionID); ok {
+		if st, ok := e.live(pane, sessionID); ok {
 			switch attn {
 			case Waiting:
 				resolved = resolved || !isWaiting(st.Status)
 			case Done:
-				resolved = resolved || st.Status == "busy" || st.Status == "waiting"
+				resolved = resolved || st.Status == harness.StatusBusy || isWaiting(st.Status)
 			}
 		}
 		if resolved {
@@ -298,7 +321,8 @@ func (e *engine) End(pane string) {
 }
 
 // Busy marks pane as running a turn, replacing any attention, and watches until
-// Claude goes idle: an interrupted turn fires no Stop hook to clear it.
+// the agent goes idle: an interrupted turn fires no Stop hook to clear it. Without a
+// state answer it stops once the agent process is gone.
 func (e *engine) Busy(pane, sessionID string) {
 	if e.nested {
 		return
@@ -315,6 +339,7 @@ func (e *engine) Busy(pane, sessionID string) {
 	unlock()
 
 	start, started := e.now(), false
+	var failed *harness.HookEvent
 	for e.now().Sub(start) < e.maxLife {
 		e.sleep(e.poll)
 		cur, err := e.tmux.Pane(pane)
@@ -327,18 +352,27 @@ func (e *engine) Busy(pane, sessionID string) {
 		if cur.Busy != token {
 			return
 		}
-		if st, ok := e.native(sessionID); ok {
+		if st, ok := e.live(pane, sessionID); ok {
 			started = started || !isIdle(st.Status)
 			if isIdle(st.Status) && (started || e.now().Sub(start) > busyGrace) {
+				failed = st.Failed
 				break
 			}
+		} else if e.pid > 0 && !processAlive(e.pid) {
+			break
 		}
 	}
 	unlock = e.lock()
-	defer unlock()
-	if cur, err := e.tmux.Pane(pane); err == nil && cur.Busy == token {
+	cur, err := e.tmux.Pane(pane)
+	owned := err == nil && cur.Busy == token
+	if owned {
 		_ = e.tmux.SetPaneOptions(pane, map[string]string{optBusy: ""})
 		e.syncWindow(cur.Window)
+	}
+	unlock()
+	if owned && failed != nil {
+		e.event = eventInfo{Title: failed.Title, Subtitle: failed.Subtitle, Detail: failed.Detail}
+		e.Raise(KindDone, pane, sessionID)
 	}
 }
 
@@ -407,7 +441,7 @@ func Clear(cfg config.Notifications, pane string) {
 	if pane == "" {
 		return
 	}
-	newEngine(cfg).Clear(pane)
+	newEngine(cfg, nil).Clear(pane)
 }
 
 // MarkDone sets the done marker on pane as if its turn had just finished while
@@ -416,7 +450,13 @@ func MarkDone(cfg config.Notifications, pane string) {
 	if pane == "" {
 		return
 	}
-	newEngine(cfg).MarkDone(pane)
+	newEngine(cfg, nil).MarkDone(pane)
+}
+
+// processAlive reports whether pid exists; EPERM still means it does.
+func processAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || err == syscall.EPERM
 }
 
 func newToken() string {
@@ -425,13 +465,7 @@ func newToken() string {
 	return hex.EncodeToString(b)
 }
 
-func stateDir() string {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		dir = os.TempDir()
-	}
-	return filepath.Join(dir, "naviclaude")
-}
+func stateDir() string { return hookfile.StateDir() }
 
 // fileLock serializes read-modify-write of tmux options across concurrent hook
 // processes. It degrades to no locking if the lock file is unusable.

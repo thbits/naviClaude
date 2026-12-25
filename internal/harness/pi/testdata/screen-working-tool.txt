@@ -1,0 +1,50 @@
+
+ ▀▀█  v1.11.0
+ █▀ █ escape interrupt · ctrl+c/ctrl+d clear/exit · / commands · ! bash · ctrl+o more
+ Press ctrl+o to show full startup help and loaded resources.
+
+ Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.
+
+[Prompts]
+  /implement, /implement-and-review, /scout-and-plan
+
+[Extensions]
+  nvlog.ts, subagent
+
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+
+ Do exactly: 1) bash: sleep 25  2) write b.txt with 3 short lines 3) edit b.txt changing line 2. Then say done.
+
+
+
+ $ sleep 25 (timeout 35s)
+
+ Elapsed 6.0s
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+── ⠹ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/Users/me/work (master)
+↑3 ↓24 W1.4k CH0.0% 0.1%/1.0M (auto)                                                                                                                          gpt-6.2-astra • medium

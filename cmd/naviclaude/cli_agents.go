@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thbits/naviClaude/internal/agents"
 	"github.com/thbits/naviClaude/internal/attention"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/harness"
-	"github.com/thbits/naviClaude/internal/harness/claude"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/tmux"
 )
@@ -29,7 +29,7 @@ const (
 type agentInfo struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
-	PeerName     string `json:"peer_name"` // Claude's own name, the SendMessage address
+	PeerName     string `json:"peer_name"` // Claude's own name, the SendMessage address; "" for other agents
 	Status       string `json:"status"`
 	Reason       string `json:"reason"`     // why it is waiting, "" otherwise
 	Background   string `json:"background"` // background work keeping it working, e.g. "1 agent"
@@ -44,8 +44,9 @@ type agentInfo struct {
 	PID          int    `json:"pid"`
 	Self         bool   `json:"self"` // the pane this command runs in
 	Subprocess   bool   `json:"subprocess"`
+	Harness      string `json:"harness"` // the agent CLI: "claude", "codex" or "pi"
 
-	stamp int64 // changes whenever Claude's status or transcript moves; turn-start detection only
+	stamp int64 // changes whenever the agent's status or transcript moves; turn-start detection only
 }
 
 // statusLabel is the status with its reason, e.g. "waiting (needs approval: Edit)".
@@ -78,10 +79,7 @@ func newLiveSource(branches bool) *liveSource {
 		fmt.Fprintln(os.Stderr, "naviclaude: config:", err)
 	}
 	tc := tmux.New()
-	reg := harness.NewRegistry(claude.New(claude.Options{
-		Command:      cfg.ClaudeCommand,
-		ProcessNames: cfg.ProcessNames,
-	}))
+	reg := agents.Build(cfg)
 	d := harness.NewDetector(tc, reg, cfg.ActiveWindowSecs, cfg.CPUActiveThreshold)
 	d.IncludeOwnPane()
 	return &liveSource{
@@ -91,6 +89,24 @@ func newLiveSource(branches bool) *liveSource {
 		selfPane: os.Getenv("TMUX_PANE"),
 		branches: branches,
 	}
+}
+
+// state asks the session's harness for its live state; ok is false when it has none.
+func (l *liveSource) state(s *session.Session) (harness.LiveState, bool) {
+	h, ok := l.reg.For(s)
+	if !ok {
+		return harness.LiveState{}, false
+	}
+	sp, ok := harness.AsState(h)
+	if !ok {
+		return harness.LiveState{}, false
+	}
+	return sp.LiveState(harness.LiveQuery{PID: s.PID, SessionID: s.ID, PaneID: s.TmuxPaneID})
+}
+
+// stateOf is state for a listed agent, used where only its reported fields are known.
+func (l *liveSource) stateOf(ref agentInfo) (harness.LiveState, bool) {
+	return l.state(&session.Session{Harness: ref.Harness, ID: ref.ID, PID: ref.PID, TmuxPaneID: ref.PaneID})
 }
 
 // Agents runs one detection pass and converts each session.
@@ -112,6 +128,9 @@ func (l *liveSource) Agents() ([]agentInfo, error) {
 			}
 		}
 		a := toAgentInfo(s, act)
+		if h, ok := l.reg.For(s); ok {
+			a.Harness = h.Info().Name
+		}
 		a.Self = l.selfPane != "" && s.TmuxPaneID == l.selfPane
 		if l.branches {
 			if ref, ok := session.CurrentBranch(s.CWD); ok {
@@ -119,7 +138,7 @@ func (l *liveSource) Agents() ([]agentInfo, error) {
 			}
 		}
 		var updated int64
-		if st, ok := claude.ReadNativeState(s.PID, s.ID); ok {
+		if st, ok := l.state(s); ok {
 			updated = st.UpdatedAt
 		}
 		a.stamp = turnStamp(updated, s.SessionFile)
@@ -223,7 +242,7 @@ func waitingReason(s *session.Session, act *session.SessionActivity) string {
 	return "needs approval: " + tool
 }
 
-// describeBackground renders running background work, e.g. "2 agents, 1 shell".
+// describeBackground renders running background work, e.g. "2 agents, 1 shell", in the harness's words.
 func describeBackground(bg session.Background) string {
 	var parts []string
 	add := func(n int, one string) {
@@ -233,8 +252,15 @@ func describeBackground(bg session.Background) string {
 			parts = append(parts, fmt.Sprintf("%d %ss", n, one))
 		}
 	}
-	add(bg.Agents, "agent")
-	add(bg.Shells, "shell")
+	agent, shell := "agent", "shell"
+	if bg.Terms.Agent != "" {
+		agent = bg.Terms.Agent
+	}
+	if bg.Terms.Shell != "" {
+		shell = bg.Terms.Shell
+	}
+	add(bg.Agents, agent)
+	add(bg.Shells, shell)
 	add(bg.Monitors, "monitor")
 	add(bg.Workflows, "workflow")
 	return strings.Join(parts, ", ")

@@ -64,6 +64,7 @@ func (c *Client) ListPanes() ([]PaneInfo, error) {
 		"#{pane_pid}" + FieldSep +
 		"#{pane_id}" + FieldSep +
 		"#{@naviclaude_attn}" + FieldSep +
+		"#{pane_title}" + FieldSep +
 		"#{pane_current_path}"
 	out, err := exec.Command("tmux", "list-panes", "-a", "-F", format).Output()
 	if err != nil {
@@ -107,15 +108,35 @@ func (c *Client) PaneID(target string) string {
 // SendKeys sends key strokes to a pane.  keys may be a literal string or a
 // named key such as "Enter".
 func (c *Client) SendKeys(target, keys string) error {
-	if err := exec.Command("tmux", "send-keys", "-t", target, keys).Run(); err != nil {
+	if err := exec.Command("tmux", "send-keys", "-t", target, escapeSemicolon(keys)).Run(); err != nil {
 		return fmt.Errorf("tmux send-keys -t %s: %w", target, err)
 	}
 	return nil
 }
 
+// SendText types text into a pane as it is: SendKeys would read "-n" as a flag
+// and a word like "Up" as the key of that name.
+func (c *Client) SendText(target, text string) error {
+	if err := exec.Command("tmux", "send-keys", "-t", target, "-l", "--", escapeSemicolon(text)).Run(); err != nil {
+		return fmt.Errorf("tmux send-keys -t %s: %w", target, err)
+	}
+	return nil
+}
+
+// escapeSemicolon protects a trailing ";", which tmux takes for its command separator.
+func escapeSemicolon(arg string) string {
+	if rest, ok := strings.CutSuffix(arg, ";"); ok {
+		return rest + `\;`
+	}
+	return arg
+}
+
 // PasteText pastes text into a pane as tmux's own paste does, bracketed when the
 // app asked for it, so a multi-line paste isn't submitted line by line.
 func (c *Client) PasteText(target, text string) error {
+	if text == "" {
+		return nil // tmux creates no buffer from empty input, so the paste would fail
+	}
 	buf := pasteBufferName()
 	cmd := exec.Command("tmux", "load-buffer", "-b", buf, "-", ";",
 		"paste-buffer", "-p", "-d", "-b", buf, "-t", target)

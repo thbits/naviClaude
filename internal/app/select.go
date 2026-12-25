@@ -81,6 +81,9 @@ func (m *Model) applyPendingSelect() tea.Cmd {
 		return nil
 	}
 	s := m.findSelectTarget()
+	if s == nil && !m.historyLoaded() {
+		return nil // it may be a closed session of an agent still reading its history
+	}
 	var leave tea.Cmd
 	if s != nil {
 		leave = m.leaveForJump()

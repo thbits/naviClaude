@@ -26,7 +26,7 @@ Every key binding, mouse action and context menu item.
 | `#` | Toggle row numbers (see `line_numbers`); the choice is saved to the config, unless `line_numbers_auto_hide` makes it a temporary show |
 | `Tab` / `Shift+Tab` | Cycle focus across the visible panes (session list -> preview passthrough -> changed files). Inside passthrough `Tab` goes to the agent, so only `Shift+Tab` leaves |
 | `Ctrl+]` | Exit passthrough straight to the session list |
-| `Ctrl+U` / `Ctrl+D` | Scroll the preview half a page. A live Claude pane, which keeps its transcript out of tmux history, gets `PgUp` / `PgDn` instead and scrolls itself |
+| `Ctrl+U` / `Ctrl+D` | Scroll the preview half a page. A live agent pane, which keeps its transcript out of tmux history, gets `PgUp` / `PgDn` instead and scrolls itself |
 | `Space` | Jump to the next session that needs you: the ones waiting on you (a permission prompt or a question) in list order, then the ones done unseen, wrapping around. With none of either it cycles the working sessions. A collapsed group opens for its session, and visiting a done session marks it seen, so it leaves the cycle |
 | `w` / `d` / `a` / `i` | Show only waiting / done / working (active) / idle sessions. One filter at a time; the same key again or `Esc` shows all. See [Status filters](usage.md#status-filters) |
 | `/` | Search |
@@ -34,8 +34,8 @@ Every key binding, mouse action and context menu item.
 | `Enter` | Focus an active session (passthrough mode); on a closed session, open the resume picker; on a group header, collapse / expand it. Rebind with `focus` |
 | `f` | Jump to pane. On a closed session, open the resume picker, then jump to the resumed pane |
 | `Ctrl+F` | Jump to pane (from passthrough or search). In search, a closed result opens the resume picker, then jumps to the resumed pane |
-| `n` | New session in the selected session's (or group's) tmux session, after picking its directory (the selected session's is preselected) |
-| `N` | New tmux session: pick a directory (starting at `new_session_dir`), then name it |
+| `n` | New session in the selected session's (or group's) tmux session, after picking its directory (the selected session's is preselected). With more than one agent in use, `Shift+Tab` in the picker switches the agent; it starts on the selected session's agent, else on `default_harness` |
+| `N` | New tmux session: pick a directory (starting at `new_session_dir`; `Shift+Tab` switches the agent as for `n`), then name it |
 | `r` | Rename session; on a group header, rename that tmux session |
 | `m` | Move a live session's window to another tmux session (pick one, or type a new name to create it) |
 | `y` | Copy the session's name: Claude Code's own name for it, the address other sessions message it by (`SendMessage`) |
@@ -109,7 +109,7 @@ The detail popup moved from `d` to `D` when `d` became the done filter. A config
 | Right-click a group header | Rename the tmux session, start a new session in it, pin it to the top, or collapse / expand it |
 | Long-press a session (hold ~450ms, then release) | Open the context menu -- for tmux setups whose `MouseDown3Pane` binding swallows right-click |
 | Wheel over the session list | Move the selection up / down (in search, through the results; in passthrough, it first returns to the list) |
-| Wheel over the preview / changed files | Scroll them. A live Claude pane gets the wheel itself and scrolls its own transcript |
+| Wheel over the preview / changed files | Scroll them. A live agent pane gets the wheel itself and scrolls its own transcript |
 | Click the preview / changed files | Focus that pane (the preview only for a live session) |
 | Drag over the preview | Select text and copy it to the clipboard on release, then focus the preview if the session is live |
 | Right-click the preview | Paste the clipboard's text into the live session (bracketed, as tmux pastes) and focus it |
@@ -129,4 +129,4 @@ Mouse events only reach naviClaude when tmux has `set -g mouse on`.
 |---|---|
 | Live session | Focus, Jump to pane, Detail, Set as unread (idle sessions), Pin to top / Unpin, Move to tmux session… (to another or a new one), Open in editor, Open in Finder / file manager, Copy session name (Claude's name for it, the address `SendMessage` uses), Copy session ID, Copy project path, Copy branch name, Kill session |
 | Closed session | Resume, Resume & jump, Fork & Resume, Detail, Open in editor, Open in Finder / file manager, Copy session ID, Copy project path, Copy branch name, Copy resume command |
-| Group header | Rename tmux session, New session here, Pin to top / Unpin, Collapse / Expand |
+| Group header | Rename tmux session, New session here (one item per agent, e.g. New Codex session here, when more than one is in use), Pin to top / Unpin, Collapse / Expand |

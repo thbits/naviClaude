@@ -28,6 +28,96 @@ func (m Model) defaultInfo() harness.Info {
 	return m.registry.Default().Info()
 }
 
+// multiAgent reports whether more than one agent is in use; with one, nothing agent-specific is drawn.
+func (m Model) multiAgent() bool {
+	return m.registry != nil && len(m.registry.All()) > 1
+}
+
+// agentTags names the registered agents for the UI; "" is the agent unstamped sessions resolve to.
+func agentTags(reg *harness.Registry) ui.AgentTags {
+	tags := ui.AgentTags{}
+	for _, h := range reg.All() {
+		info := h.Info()
+		tags[info.Name] = ui.AgentTag{Label: info.Label, Badge: info.Badge}
+	}
+	def := reg.Default().Info()
+	tags[""] = ui.AgentTag{Label: def.Label, Badge: def.Badge}
+	return tags
+}
+
+// agentLabel is the name of the agent running s, "" when only one agent is in use.
+func (m Model) agentLabel(s *session.Session) string {
+	if !m.multiAgent() {
+		return ""
+	}
+	if h := m.harnessFor(s); h != nil {
+		return h.Info().Label
+	}
+	return ""
+}
+
+// newSessionHarness is the agent a new session starts with: the selected session's, else the default.
+func (m Model) newSessionHarness() harness.Harness {
+	if sel := m.sidebar.SelectedSession(); sel != nil {
+		if h := m.harnessFor(sel); h != nil {
+			return h
+		}
+	}
+	return m.registry.Default()
+}
+
+// pendingHarness is the agent chosen in the directory picker, the default when none is.
+func (m Model) pendingHarness() harness.Harness {
+	if h, ok := m.registry.Get(m.pendingDirHarness); ok {
+		return h
+	}
+	return m.registry.Default()
+}
+
+// menuAgents lists the agents a group menu can start, default first; nil with one agent.
+func (m Model) menuAgents() []ui.MenuAgent {
+	if !m.multiAgent() {
+		return nil
+	}
+	def := m.registry.Default().Info()
+	out := []ui.MenuAgent{{Name: def.Name, Label: def.Label}}
+	for _, h := range m.registry.All() {
+		if info := h.Info(); info.Name != def.Name {
+			out = append(out, ui.MenuAgent{Name: info.Name, Label: info.Label})
+		}
+	}
+	return out
+}
+
+// dirPickerTitle titles the directory picker for the pending flow and agent.
+func (m Model) dirPickerTitle() string {
+	label := m.pendingHarness().Info().Label
+	if m.pendingDirAction == dirActionNewTmux {
+		if m.multiAgent() {
+			return "New tmux session directory (" + label + ")"
+		}
+		return "New tmux session directory"
+	}
+	return "New " + label + " session directory"
+}
+
+// cycleDirAgent moves the directory picker to the next agent; a no-op with one agent.
+func (m Model) cycleDirAgent() Model {
+	if !m.multiAgent() || m.pendingDirAction == dirActionNone {
+		return m
+	}
+	all := m.registry.All()
+	cur := m.pendingHarness().Info().Name
+	for i, h := range all {
+		if h.Info().Name == cur {
+			m.pendingDirHarness = all[(i+1)%len(all)].Info().Name
+			break
+		}
+	}
+	m.dirPicker.SetTitle(m.dirPickerTitle())
+	return m
+}
+
 // menuCaps reports which lifecycle actions the context menu may offer for s.
 func (m Model) menuCaps(s *session.Session) ui.MenuCaps {
 	h := m.harnessFor(s)

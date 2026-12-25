@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/thbits/naviClaude/internal/harness/claude"
+	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/tmux"
 )
 
@@ -38,19 +38,19 @@ type sendDeps struct {
 // runSend types a prompt into a session and submits it.
 func runSend(args []string) int {
 	return sendMain(args, func() sendDeps {
-		src := newLiveSource(false).Agents
-		return sendDeps{src: src, typer: tmux.New(), clk: realClock{}, stdin: os.Stdin, waitingNow: nativeWaiting(src)}
+		ls := newLiveSource(false)
+		return sendDeps{src: ls.Agents, typer: tmux.New(), clk: realClock{}, stdin: os.Stdin, waitingNow: nativeWaiting(ls.Agents, ls.stateOf)}
 	})
 }
 
-// nativeWaiting reads Claude's status file, the cheapest fresh read, and falls
+// nativeWaiting reads the harness's live state, the cheapest fresh read, and falls
 // back to a full listing when the session has none.
-func nativeWaiting(src agentSource) func(agentInfo) (string, bool, error) {
+func nativeWaiting(src agentSource, state func(agentInfo) (harness.LiveState, bool)) func(agentInfo) (string, bool, error) {
 	slow := listedWaiting(src)
 	return func(ref agentInfo) (string, bool, error) {
 		if ref.PID > 0 {
-			if st, ok := claude.ReadNativeState(ref.PID, ref.ID); ok {
-				return st.WaitingFor, st.Status == "waiting", nil
+			if st, ok := state(ref); ok {
+				return st.WaitingFor, st.Status == harness.StatusWaiting, nil
 			}
 		}
 		return slow(ref)

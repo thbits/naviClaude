@@ -1,0 +1,50 @@
+ write b.txt
+
+ red
+ blue
+ green
+
+
+
+ edit b.txt
+
+  1 red
+ -2 blue
+ +2 gold
+  3 green
+
+
+ done
+
+
+ Use the subagent tool with tasks (parallel): two tasks, both agent scout. Task 1: run bash sleep 30 then reply A. Task 2: run bash sleep 40 then reply B. Nothing else, then say
+ done.
+
+
+
+ subagent parallel (2 tasks) [user]
+   scout Run bash `sleep 30` then reply A.
+   scout Run bash `sleep 40` then reply B.
+ Invalid parameters. Provide exactly one mode.
+ Available agents: planner (user), reviewer (user), scout (user), worker (user)
+
+
+
+ subagent parallel (2 tasks) [user]
+   scout Run bash `sleep 30` then reply A.
+   scout Run bash `sleep 40` then reply B.
+ ⏳ parallel 0/2 done, 2 running, 0 pending
+
+ ─── scout ⏳
+ → $ sleep 30
+
+ ─── scout ⏳
+ → $ sleep 40
+ (Ctrl+O to expand)
+
+
+── ⠧ Working ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/Users/me/work (master)
+↑18 ↓376 R7.6k W1.8k CH89.5% 0.2%/1.0M (auto)                                                                                                                 gpt-6.2-astra • medium

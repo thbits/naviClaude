@@ -44,3 +44,12 @@ func TestPasteTextOnRealTmux(t *testing.T) {
 		t.Errorf("buffers left behind: %q", bufs)
 	}
 }
+
+// tmux makes no buffer from empty input, so pasting it would fail as if the pane were gone.
+func TestPasteTextIgnoresEmptyText(t *testing.T) {
+	tm, _ := privateTmux(t)
+	tm("-f", "/dev/null", "new-session", "-d", "-s", "p", "-x", "80", "-y", "24", "cat")
+	if err := (&Client{}).PasteText("p:0.0", ""); err != nil {
+		t.Errorf("empty paste: %v", err)
+	}
+}

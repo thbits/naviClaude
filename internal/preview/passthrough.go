@@ -8,21 +8,39 @@ import (
 // Passthrough forwards Bubble Tea keys to a tmux pane via send-keys; callers
 // handle the intercepted keys (Shift+Tab, Ctrl+], Ctrl+f) first.
 type Passthrough struct {
-	tmuxClient *tmux.Client
+	tmux paneTyper
+}
+
+// paneTyper is how keys reach a pane; *tmux.Client satisfies it.
+type paneTyper interface {
+	SendKeys(target, keys string) error
+	SendText(target, text string) error
+	PasteText(target, text string) error
 }
 
 // NewPassthrough creates a Passthrough backed by the given tmux client.
 func NewPassthrough(client *tmux.Client) *Passthrough {
-	return &Passthrough{tmuxClient: client}
+	return &Passthrough{tmux: client}
 }
 
 // SendKey forwards msg to the target pane.
 func (p *Passthrough) SendKey(target string, msg tea.KeyMsg) error {
+	if msg.Type == tea.KeyRunes && !msg.Alt {
+		// Pasted as a paste, or every line break in it would submit the prompt.
+		if msg.Paste {
+			if len(msg.Runes) == 0 {
+				return nil // the clipboard held no text, only an image for example
+			}
+			return p.tmux.PasteText(target, string(msg.Runes))
+		}
+		// Fast typing arrives as whole words, which must not be read as key names.
+		return p.tmux.SendText(target, string(msg.Runes))
+	}
 	keys := translateKey(msg)
 	if keys == "" {
 		return nil
 	}
-	return p.tmuxClient.SendKeys(target, keys)
+	return p.tmux.SendKeys(target, keys)
 }
 
 // translateKey maps a KeyMsg to a send-keys argument. Alt becomes tmux's "M-" (an

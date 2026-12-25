@@ -1,0 +1,22 @@
+{
+ "session_id": "01a2a99e-99ea-7850-88c4-5118db7d77ce",
+ "turn_id": "01a2a9a0-2dc5-77d3-857c-7924ee475ad9",
+ "transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-54-33-01a2a99e-99ea-7850-88c4-5118db7d77ce.jsonl",
+ "cwd": "/Users/me/work/app",
+ "hook_event_name": "PreToolUse",
+ "model": "gpt-6.2-astra",
+ "permission_mode": "default",
+ "tool_name": "request_user_input_async",
+ "tool_input": {
+  "questions": [
+   {
+    "title": "Which color should go in c.txt?",
+    "options": [
+     "Red",
+     "Blue"
+    ]
+   }
+  ]
+ },
+ "tool_use_id": "call_JXNnbuYa4NePpXkNirbtVjko"
+}

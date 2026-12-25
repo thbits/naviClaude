@@ -15,6 +15,7 @@ type Info struct {
 	Label          string        // human-facing name, e.g. "Claude"
 	AssistantLabel string        // conversation role label for the agent's turns
 	PromptCacheTTL time.Duration // idle time after which the prompt cache expires; 0 = none
+	Badge          string        // short tag drawn on the session's row, e.g. "cx"; "" for Claude
 }
 
 // Harness recognizes live sessions and starts new ones. It is called from
@@ -88,6 +89,15 @@ type StatsProvider interface {
 	ComputeStats(activeCount int, filter string) (*stats.Stats, error)
 }
 
+// AsState returns h as a StateProvider when it reports live state.
+func AsState(h Harness) (StateProvider, bool) { p, ok := h.(StateProvider); return p, ok }
+
+// AsHookParser returns h as a HookParser when it accepts hook payloads.
+func AsHookParser(h Harness) (HookParser, bool) { p, ok := h.(HookParser); return p, ok }
+
+// AsIntegration returns h as an Integration when it manages its own hooks.
+func AsIntegration(h Harness) (Integration, bool) { p, ok := h.(Integration); return p, ok }
+
 // AsResumer returns h as a Resumer when it supports resuming.
 func AsResumer(h Harness) (Resumer, bool) { r, ok := h.(Resumer); return r, ok }
 
@@ -109,8 +119,22 @@ func AsMetrics(h Harness) (MetricsProvider, bool) { p, ok := h.(MetricsProvider)
 // AsContextLimiter returns h as a ContextLimiter when supported.
 func AsContextLimiter(h Harness) (ContextLimiter, bool) { p, ok := h.(ContextLimiter); return p, ok }
 
-// AsActivity returns h as an ActivityProvider when supported.
-func AsActivity(h Harness) (ActivityProvider, bool) { p, ok := h.(ActivityProvider); return p, ok }
+// AsActivity returns h as an ActivityProvider when supported, with its texts safe to print.
+func AsActivity(h Harness) (ActivityProvider, bool) {
+	p, ok := h.(ActivityProvider)
+	if !ok {
+		return nil, false
+	}
+	return printableActivity{p}, true
+}
+
+// printableActivity cleans what a provider reports: tool and subagent names come from the model.
+type printableActivity struct{ ActivityProvider }
+
+func (p printableActivity) LoadActivity(s *session.Session) (*session.SessionActivity, error) {
+	a, err := p.ActivityProvider.LoadActivity(s)
+	return a.Printable(), err
+}
 
 // AsChangedFiles returns h as a ChangedFilesProvider when supported.
 func AsChangedFiles(h Harness) (ChangedFilesProvider, bool) {

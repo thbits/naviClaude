@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/thbits/naviClaude/internal/stats"
 )
@@ -175,5 +177,59 @@ func TestStatsPopupFitsTerminalWidth(t *testing.T) {
 		if w := ansi.StringWidth(l); w > 80 {
 			t.Errorf("line %d cells wide on an 80-column terminal: %q", w, ansi.Strip(l))
 		}
+	}
+}
+
+// The overlay cannot scroll, so rows past the terminal would be lost with the key hints.
+func TestStatsPopupFitsTerminalHeight(t *testing.T) {
+	st := &stats.Stats{Filter: "all", Since: time.Now(), Sessions: 70, Daily: dailyStats(30, time.Now()), BusiestHour: 9}
+	for i := range 8 {
+		st.Projects = append(st.Projects, stats.ProjectCount{Name: fmt.Sprintf("p%d", i), Sessions: 20 - i, Prompts: 9})
+	}
+	models := func(n int) (out []stats.ModelUsageEntry) {
+		for i := range n {
+			out = append(out, stats.ModelUsageEntry{Family: fmt.Sprintf("model-%02d", i), Tokens: int64(1000 - i)})
+		}
+		return out
+	}
+	view := func(height int) string {
+		m := NewStats()
+		m.SetSize(100, height)
+		m.Show()
+		m.SetStats(st)
+		return ansi.Strip(m.View())
+	}
+
+	st.Models = models(4)
+	claude := view(0)
+	if h := lipgloss.Height(claude); view(h) != claude {
+		t.Errorf("one agent's popup changed on a terminal it fits (%d rows)", h)
+	}
+
+	st.Models = models(17)
+	st.Agents = []stats.AgentUsage{{Label: "Claude", Sessions: 40}, {Label: "Codex", Sessions: 20}, {Label: "Pi", Sessions: 10}}
+	if v := view(200); !strings.Contains(v, "model-04") || strings.Contains(v, "model-05") || !strings.Contains(v, "12 more") {
+		t.Errorf("models are not cut to the first few and a rest:\n%s", v)
+	}
+	for height := 12; height <= 60; height++ {
+		v := view(height)
+		if h := lipgloss.Height(v); h > height {
+			t.Errorf("%d rows on a %d-row terminal", h, height)
+		}
+		if !strings.Contains(v, "Any key close") || !strings.Contains(v, "70 sessions") {
+			t.Errorf("%d-row terminal lost the totals or the key hints:\n%s", height, v)
+		}
+		if height >= 42 && (!strings.Contains(v, "Busiest hour") || !strings.Contains(v, "Prompts per day") || !strings.Contains(v, "model-02")) {
+			t.Errorf("%d-row terminal lost a section:\n%s", height, v)
+		}
+	}
+	if len(st.Models) != 17 {
+		t.Error("rendering changed the stats")
+	}
+}
+
+func TestModelIDsAreSafeToPrint(t *testing.T) {
+	if got := familyLabel("openai/gpt\x1b[2J-5.5"); got != "gpt[2J-5.5" {
+		t.Errorf("familyLabel = %q", got)
 	}
 }

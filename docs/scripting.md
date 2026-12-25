@@ -13,22 +13,24 @@ Drive sessions from scripts or from other Claude sessions.
 
 ## Commands
 
-Scripts and other Claude sessions can drive the sessions naviClaude sees. These commands use the dashboard's own detection, so they agree with it, and they work while the dashboard is closed.
+Scripts and other agent sessions can drive the sessions naviClaude sees. These commands use the dashboard's own detection, so they agree with it, and they work while the dashboard is closed.
 
 ```sh
 naviclaude list                     # PANE TARGET NAME STATUS PROJECT BRANCH MODEL LAST ID; * marks your own pane
-naviclaude list --json              # [{id, name, status, reason, background, tmux_session, target, pane_id,
-                                    #   cwd, project, branch, model, last_activity, pid, self, subprocess}]
+naviclaude list --json              # [{id, name, peer_name, status, reason, background, tmux_session, target, pane_id,
+                                    #   cwd, project, branch, model, last_activity, pid, self, subprocess, harness}]
 naviclaude wait %185 --until idle --timeout 30m
 naviclaude send %185 --wait -- "run the tests and fix what fails"
 git diff | naviclaude send api-tests - --wait   # prompt from stdin
 ```
 
+With a Codex or Pi session listed, the table gains an `AGENT` column after `TARGET` (`claude`, `codex`, `pi`); the JSON always carries it as `harness`.
+
 ## Statuses
 
 Statuses match the sidebar:
 
-- `working`: also covers an idle session whose background agents, shells or monitors are still running.
+- `working`: also covers an idle session whose background agents, shells or monitors are still running (`background` uses the agent's own words, e.g. `1 subagent, 2 background terminals` for Codex).
 - `waiting`: `reason` says why, e.g. `needs approval: Edit`, `question` or `plan approval`.
 - `done`: idle, with the hooks' unseen-finish marker set.
 - `idle`
@@ -65,4 +67,4 @@ Exit codes: 0 when the state is reached, 1 on timeout, 2 on bad arguments, an un
 
 ## Skill
 
-`skills/naviclaude/SKILL.md` teaches Claude Code these commands. Install it with `mkdir -p ~/.claude/skills/naviclaude && naviclaude skill > ~/.claude/skills/naviclaude/SKILL.md`.
+`skills/naviclaude/SKILL.md` teaches an agent these commands. Install it with `mkdir -p ~/.claude/skills/naviclaude && naviclaude skill > ~/.claude/skills/naviclaude/SKILL.md`.

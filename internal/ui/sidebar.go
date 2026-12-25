@@ -2,9 +2,9 @@ package ui
 
 import (
 	"fmt"
-	"maps"
 	"math"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -96,6 +96,7 @@ type SidebarModel struct {
 	metrics      *session.SessionMetrics
 	metricsID    string
 	contextLimit ContextLimitFunc
+	agents       AgentTags // agent names and row badges by harness key
 
 	// Live detail for the selected session, keyed by session ID so a late
 	// load for a previous selection never renders under the current one.
@@ -212,6 +213,9 @@ type ContextLimitFunc func(s *session.Session, modelID string, tokensUsed int) i
 // SetContextLimitFunc sets how context windows are sized for the ctx bar.
 func (m *SidebarModel) SetContextLimitFunc(f ContextLimitFunc) { m.contextLimit = f }
 
+// SetAgents names the agents in use; rows of an agent with a badge carry it.
+func (m *SidebarModel) SetAgents(tags AgentTags) { m.agents = tags }
+
 // SetActivity updates the live activity of the session with the given ID.
 func (m *SidebarModel) SetActivity(sessionID string, a *session.SessionActivity) {
 	m.activity = a
@@ -248,7 +252,7 @@ func (m *SidebarModel) Branch(cwd string) (session.GitRef, bool) {
 // SetBackground records the running subagents and shells of every session, so
 // rows other than the selected one show them too.
 func (m *SidebarModel) SetBackground(counts map[string]session.Background) {
-	if maps.Equal(m.background, counts) {
+	if reflect.DeepEqual(m.background, counts) {
 		return
 	}
 	m.background = counts
@@ -1242,6 +1246,10 @@ func (m SidebarModel) renderSessionItem(s *session.Session, isCursor, hovered bo
 	if m.ultracode(s) {
 		maxNameWidth -= lipgloss.Width(styles.IconUltra + " ")
 	}
+	badge := m.agents.badge(s)
+	if badge != "" {
+		maxNameWidth -= lipgloss.Width(badge) + 1
+	}
 	if maxNameWidth < 8 {
 		maxNameWidth = 8
 	}
@@ -1272,6 +1280,9 @@ func (m SidebarModel) renderSessionItem(s *session.Session, isCursor, hovered bo
 		iconStyled := m.sessionIconWithBg(s, selBg)
 		nameStyled := lipgloss.NewStyle().Foreground(styles.ColorBlue).Background(selBg).Bold(true).Render(displayName)
 		timeStyled := lipgloss.NewStyle().Foreground(styles.ColorGray).Background(selBg).Render(relTime)
+		if badge != "" {
+			timeStyled = agentBadge(badge, selBg) + timeStyled
+		}
 		if m.ultracode(s) {
 			timeStyled = ultraBadge(selBg) + timeStyled
 		}
@@ -1370,6 +1381,9 @@ func (m SidebarModel) renderSessionItem(s *session.Session, isCursor, hovered bo
 	pad := func(n int) string { return fill.Render(strings.Repeat(" ", n)) }
 	nameStyled := nameStyle.Render(displayName)
 	timeStyled := timeStyle.Render(relTime)
+	if badge != "" {
+		timeStyled = agentBadge(badge, hoverBg) + timeStyled
+	}
 	if m.ultracode(s) {
 		timeStyled = ultraBadge(hoverBg) + timeStyled
 	}
@@ -1515,6 +1529,14 @@ func (m SidebarModel) renderDetailLines(s *session.Session, bg lipgloss.Color, b
 	if act != nil && s.Status != session.StatusClosed {
 		for _, w := range act.Workflows {
 			lines = append(lines, box.Render(renderSegments(workflowSegments(w), bg, maxWidth)))
+		}
+		for i, r := range act.AgentRuns {
+			if i == maxAgentRunLines-1 && len(act.AgentRuns) > maxAgentRunLines {
+				more := fmt.Sprintf("… %d more", len(act.AgentRuns)-i)
+				lines = append(lines, box.Render(renderSegments([]segment{seg(more, styles.ColorGray)}, bg, maxWidth)))
+				break
+			}
+			lines = append(lines, box.Render(renderSegments(agentRunSegments(r), bg, maxWidth)))
 		}
 	}
 

@@ -110,6 +110,8 @@ func activitySegments(s *session.Session, a *session.SessionActivity, now time.T
 			segs = append(segs, seg(" · "+elapsed, gray))
 		}
 		return segs
+	case a != nil && a.TurnEnded && a.Failure != "":
+		segs = []segment{seg("✗ ", styles.ColorRed), seg("failed "+agoText(s.LastActivity, now), gray), flexSeg(" · "+a.Failure, gray)}
 	case s.Summary == "" && (a == nil || a.LastAssistant.IsZero()):
 		segs = []segment{seg(styles.IconIdle+" ", gray), seg("new session", gray)}
 	default:
@@ -130,11 +132,11 @@ func activitySegments(s *session.Session, a *session.SessionActivity, now time.T
 }
 
 // backgroundSegments renders "󰚩 2 agents ·  1 workflow (3 agents) ·  1 shell ·
-// 󰈈 1 monitor · 󰧑 thinking", leaving out a zero count.
+// 󰈈 1 monitor · 󰧑 thinking", leaving out a zero count; agents and shells take the harness's words.
 func backgroundSegments(bg session.Background) []segment {
 	var segs []segment
 	if bg.Agents > 0 {
-		segs = append(segs, seg(fmt.Sprintf("%s %d %s", styles.IconAgent, bg.Agents, plural(bg.Agents, "agent")), styles.ColorPurple))
+		segs = append(segs, seg(fmt.Sprintf("%s %d %s", styles.IconAgent, bg.Agents, plural(bg.Agents, agentNoun(bg.Terms))), styles.ColorPurple))
 	}
 	if bg.Workflows > 0 {
 		if len(segs) > 0 {
@@ -150,7 +152,7 @@ func backgroundSegments(bg session.Background) []segment {
 		if len(segs) > 0 {
 			segs = append(segs, seg(" · ", styles.ColorGray))
 		}
-		segs = append(segs, seg(fmt.Sprintf("%s %d %s", styles.IconShell, bg.Shells, plural(bg.Shells, "shell")), styles.ColorCyan))
+		segs = append(segs, seg(fmt.Sprintf("%s %d %s", styles.IconShell, bg.Shells, plural(bg.Shells, shellNoun(bg.Terms))), styles.ColorCyan))
 	}
 	if bg.Monitors > 0 {
 		if len(segs) > 0 {

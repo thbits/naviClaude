@@ -77,6 +77,21 @@ func firstLines(s string, n int) []string {
 	return lines
 }
 
+// A long reason is cut in the header, so what stands after it still fits.
+func TestPreviewHeaderCutsALongReason(t *testing.T) {
+	for _, passthrough := range []bool{true, false} {
+		m := previewWithData(passthrough)
+		m.session.Status = session.StatusWaiting
+		m.session.WaitingFor = "Dangerous command: rm -rf /Users/me/work/project/build/output Allow?"
+		v := m.View()
+		for _, want := range []string{"WAITING · DANGEROUS COMMAND: RM", "work:1.0", "⏱ 2h"} {
+			if !strings.Contains(v, want) {
+				t.Errorf("passthrough=%v: header lost %q:\n%s", passthrough, want, v)
+			}
+		}
+	}
+}
+
 func TestPreviewShowsFocusChipWhenPassthrough(t *testing.T) {
 	m := previewWithSession()
 	m.SetPassthrough(true)

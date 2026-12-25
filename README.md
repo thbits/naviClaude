@@ -1,6 +1,6 @@
 # naviClaude
 
-TUI for managing Claude Code sessions across tmux sessions.
+TUI for managing Claude Code, [Codex CLI](https://github.com/openai/codex) and [Pi](https://github.com/earendil-works/pi) sessions across tmux sessions.
 
 Like [cmux](https://github.com/manaflow-ai/cmux) or [herdr](https://github.com/herdrdev/herdr), but "bring your own tmux" --
 it layers on top of your existing tmux setup instead of replacing it.
@@ -11,15 +11,15 @@ it layers on top of your existing tmux setup instead of replacing it.
 
 ## Features
 
-- **One list of every session** -- active and recently closed Claude Code sessions, grouped by tmux session
-- **Status at a glance** -- working, waiting on you, done or idle, with what Claude is doing right now
+- **One list of every session** -- active and recently closed Claude Code, Codex and Pi sessions, grouped by tmux session
+- **Status at a glance** -- working, waiting on you, done or idle, with what the agent is doing right now
 - **Attention first** -- sessions that need you sort to the top, and `Space` jumps to the next one
 - **Live preview and passthrough** -- watch a session, search its text, or type into it without leaving the TUI
 - **Session management** -- create, rename, move, kill and resume sessions, by keyboard or mouse
 - **Changed files** -- see what the selected session edited and open any file in your editor
 - **Alerts** -- a sound, a tmux window marker and an optional desktop banner, even while naviClaude is closed
 - **Restore after restart** -- after a reboot or tmux restart, the first launch resumes the sessions that were running
-- **Scripting** -- list, wait on and prompt sessions from scripts or other Claude sessions
+- **Scripting** -- list, wait on and prompt sessions from scripts or other agent sessions
 
 The full list is in [Features](docs/features.md).
 
@@ -27,6 +27,7 @@ The full list is in [Features](docs/features.md).
 
 - [tmux](https://github.com/tmux/tmux/wiki) 3.2 or newer; 3.8+ is recommended
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (`claude`)
+- Optional: [Codex CLI](https://github.com/openai/codex) (`codex`) and [Pi](https://github.com/earendil-works/pi) (`pi`)
 - [Go](https://go.dev/dl/) 1.26 or newer, only for a manual install
 
 A [Nerd Font](https://www.nerdfonts.com/) in your terminal is needed for the icons and window markers; the markers can be
@@ -90,13 +91,14 @@ Most keys can be rebound. See [Keys and mouse](docs/keys-and-mouse.md) for the r
 
 ## Alerts
 
-Alerts work through Claude Code hooks, so they fire whether or not naviClaude is open:
+Alerts work through each agent's own hooks, so they fire whether or not naviClaude is open:
 
 ```sh
 naviclaude hooks install
 ```
 
-Restart running Claude sessions afterwards; hooks are read at session start. Sounds, markers and banners are covered in
+Restart running Claude sessions afterwards; hooks are read at session start. Codex also asks you to approve
+them; see [Codex and Pi](docs/codex-and-pi.md). Sounds, markers and banners are covered in
 [Notifications](docs/notifications.md).
 
 ## Scripting
@@ -119,6 +121,7 @@ naviclaude send %185 --wait -- "run the tests and fix what fails"
 | [Keys and mouse](docs/keys-and-mouse.md) | All key bindings, mouse actions and context menus |
 | [Configuration](docs/configuration.md) | The config file, every option, themes |
 | [Notifications](docs/notifications.md) | Hooks, sounds, window markers, desktop banners |
+| [Codex and Pi](docs/codex-and-pi.md) | What each agent needs, their hooks, and what is left out |
 | [Scripting](docs/scripting.md) | `list`, `wait`, `send` and the Claude Code skill |
 
 ## License

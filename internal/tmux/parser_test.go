@@ -66,7 +66,7 @@ func TestParsePanes(t *testing.T) {
 		},
 		{
 			name:      "path with spaces preserved",
-			raw:       "work:3.1|~nc~|claude|~nc~|999|~nc~|/Users/tom/my project/src dir",
+			raw:       "work:3.1|~nc~|claude|~nc~|999|~nc~|/Users/me/my project/src dir",
 			wantCount: 1,
 			wantFirst: PaneInfo{
 				SessionName:    "work",
@@ -75,7 +75,7 @@ func TestParsePanes(t *testing.T) {
 				Target:         "work:3.1",
 				CurrentCommand: "claude",
 				PID:            999,
-				CurrentPath:    "/Users/tom/my project/src dir",
+				CurrentPath:    "/Users/me/my project/src dir",
 			},
 		},
 		{
@@ -83,7 +83,7 @@ func TestParsePanes(t *testing.T) {
 			// space-delimited format dropped these entirely (the name's first
 			// space shifted every field, so the target failed to parse).
 			name:      "session name with spaces preserved",
-			raw:       "navi space test:1.1|~nc~|zsh|~nc~|86830|~nc~|/Users/tom/proj",
+			raw:       "navi space test:1.1|~nc~|zsh|~nc~|86830|~nc~|/Users/me/proj",
 			wantCount: 1,
 			wantFirst: PaneInfo{
 				SessionName:    "navi space test",
@@ -92,13 +92,13 @@ func TestParsePanes(t *testing.T) {
 				Target:         "navi space test:1.1",
 				CurrentCommand: "zsh",
 				PID:            86830,
-				CurrentPath:    "/Users/tom/proj",
+				CurrentPath:    "/Users/me/proj",
 			},
 		},
 		{
 			// Both name and path containing spaces, simultaneously.
 			name:      "spaces in both session name and path",
-			raw:       "my cool session:2.3|~nc~|claude|~nc~|4242|~nc~|/Users/tom/my project",
+			raw:       "my cool session:2.3|~nc~|claude|~nc~|4242|~nc~|/Users/me/my project",
 			wantCount: 1,
 			wantFirst: PaneInfo{
 				SessionName:    "my cool session",
@@ -107,7 +107,7 @@ func TestParsePanes(t *testing.T) {
 				Target:         "my cool session:2.3",
 				CurrentCommand: "claude",
 				PID:            4242,
-				CurrentPath:    "/Users/tom/my project",
+				CurrentPath:    "/Users/me/my project",
 			},
 		},
 	}
@@ -295,11 +295,11 @@ func TestParseCursorInfo(t *testing.T) {
 }
 
 func TestParsePaneLineWithPaneIDAndAttention(t *testing.T) {
-	p, err := parsePaneLine("main:1.0|~nc~|claude|~nc~|42|~nc~|%7|~nc~|waiting|~nc~|/Users/tom/my proj")
+	p, err := parsePaneLine("main:1.0|~nc~|claude|~nc~|42|~nc~|%7|~nc~|waiting|~nc~|/Users/me/my proj")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.PaneID != "%7" || p.Attention != "waiting" || p.CurrentPath != "/Users/tom/my proj" || p.PID != 42 {
+	if p.PaneID != "%7" || p.Attention != "waiting" || p.CurrentPath != "/Users/me/my proj" || p.PID != 42 {
 		t.Errorf("got %+v", p)
 	}
 	p, err = parsePaneLine("main:1.0|~nc~|claude|~nc~|42|~nc~|%7|~nc~||~nc~|/tmp")

@@ -21,6 +21,7 @@ type PaneInfo struct {
 	CurrentPath    string
 	PaneID         string // stable "%N" id
 	Attention      string // @naviclaude_attn pane option set by the Claude hooks
+	Title          string // pane_title, which agents may set to their thread title
 }
 
 // ParsePanes parses Client.ListPanes output, skipping malformed lines so one bad
@@ -44,11 +45,12 @@ func ParsePanes(raw string) ([]PaneInfo, error) {
 	return panes, nil
 }
 
-// parsePaneLine parses one list-panes line: target, command, pid, pane_id, attn and
-// path joined by FieldSep, or the legacy four fields without pane_id and attn.
+// parsePaneLine parses one list-panes line: target, command, pid, pane_id, attn,
+// title and path joined by FieldSep. The shorter forms without the title or without
+// pane_id and attn are still accepted.
 func parsePaneLine(line string) (PaneInfo, error) {
 	// Capping the split keeps a stray separator inside the path.
-	fields := strings.SplitN(line, FieldSep, 6)
+	fields := strings.SplitN(line, FieldSep, 7)
 	if len(fields) < 4 {
 		return PaneInfo{}, fmt.Errorf("too few fields: %q", line)
 	}
@@ -56,12 +58,13 @@ func parsePaneLine(line string) (PaneInfo, error) {
 	targetStr := fields[0] // "session:window.pane"
 	command := fields[1]
 	pidStr := fields[2]
-	// Six fields carry pane_id and the attention option before the path; fewer
-	// is the legacy four-field form.
-	var paneID, attn, path string
-	if len(fields) == 6 && strings.HasPrefix(fields[3], "%") {
+	var paneID, attn, title, path string
+	switch {
+	case len(fields) == 7 && strings.HasPrefix(fields[3], "%"):
+		paneID, attn, title, path = fields[3], fields[4], fields[5], fields[6]
+	case len(fields) == 6 && strings.HasPrefix(fields[3], "%"):
 		paneID, attn, path = fields[3], fields[4], fields[5]
-	} else {
+	default:
 		path = strings.Join(fields[3:], FieldSep)
 	}
 
@@ -85,6 +88,7 @@ func parsePaneLine(line string) (PaneInfo, error) {
 		CurrentPath:    path,
 		PaneID:         paneID,
 		Attention:      attn,
+		Title:          title,
 	}, nil
 }
 

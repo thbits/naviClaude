@@ -1,29 +1,33 @@
 ---
 name: naviclaude
-description: Coordinate other Claude Code sessions running in tmux with the naviclaude CLI — list them and their status, wait until one finishes or needs input, and send one a prompt (optionally waiting for the reply). Use when you need to dispatch work to, check on, or wait for another Claude session, or when the user mentions their other sessions/panes/agents in tmux.
+description: Coordinate other agent sessions (Claude Code, Codex CLI, Pi) running in tmux with the naviclaude CLI — list them and their status, wait until one finishes or needs input, and send one a prompt (optionally waiting for the reply). Use when you need to dispatch work to, check on, or wait for another Claude, Codex or Pi session, or when the user mentions their other sessions/panes/agents in tmux.
 ---
 
-# Driving other Claude sessions with naviclaude
+# Driving other agent sessions with naviclaude
 
-`naviclaude` sees every Claude Code session running in a tmux pane (the TUI need not be running).
+`naviclaude` sees every Claude Code, Codex CLI and Pi session running in a tmux pane (the TUI need not be running).
 
 ## List
 
 ```sh
 naviclaude list           # table: PANE TARGET NAME STATUS PROJECT BRANCH MODEL LAST ID; * = your own pane
-naviclaude list --json    # array of {id, name, status, reason, background, tmux_session, target,
-                          #   pane_id, cwd, project, branch, model, last_activity, pid, self, subprocess}
+naviclaude list --json    # array of {id, name, peer_name, status, reason, background, tmux_session, target,
+                          #   pane_id, cwd, project, branch, model, last_activity, pid, self, subprocess, harness}
 ```
 
+`harness` is the agent CLI: `claude`, `codex` or `pi`. The table shows it as an `AGENT` column after `TARGET`, only when a Codex or Pi session is listed. Check it before sending: slash commands and tool names differ per agent.
+
+`peer_name` is Claude's own name for the session, the address for `SendMessage`; it is empty for other agents.
+
 Status is one of:
-- `working`: mid-turn, or background agents/shells/monitors still running (`background` says which).
-- `waiting`: blocked on the user. `reason` is e.g. `needs approval: Bash`, `question`, `plan approval`.
-- `done`: the turn finished and nobody has looked yet. Needs `naviclaude hooks install`; without hooks such sessions show `idle`.
+- `working`: mid-turn, or background agents/shells/monitors still running (`background` says which, in the agent's own words: Codex has `subagents` and `background terminals`).
+- `waiting`: blocked on the user. `reason` is e.g. `needs approval: Bash`, `question`, `plan approval`. Pi has no permission prompts of its own: it waits on a dialog an extension opens, and `reason` is that dialog's question, or on `trust project folder`.
+- `done`: the turn finished and nobody has looked yet. Needs `naviclaude hooks install` (for Codex, also approved with `/hooks` in Codex); without hooks such sessions show `idle`.
 - `idle`: at the prompt.
 
 ## Target a session
 
-Any of: session id or a unique prefix of at least 6 characters (`3cb8566e`), pane id (`%185`), tmux target (`work:2.0`), or a unique name. Ambiguous targets fail and list the candidates. Prefer pane ids in scripts: they stay stable across `/clear`.
+Any of: session id or a unique prefix of at least 6 characters (`3cb8566e`; `list` prints one long enough), pane id (`%185`), tmux target (`work:2.0`), or a unique name. Ambiguous targets fail and list the candidates. Prefer pane ids in scripts: they stay stable across `/clear` and `/new`, and a Codex or Pi session may have no id until its first prompt.
 
 ## Wait
 

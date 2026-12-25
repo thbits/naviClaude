@@ -7,16 +7,12 @@ func TestProcessTreeSubtreeCPU(t *testing.T) {
 	//   10 -> 20, 30
 	//   20 -> 40
 	// CPU: 10=1.0, 20=2.0, 30=0.5, 40=5.0
-	tree := &ProcessTree{
-		children: map[int][]int{
-			10: {20, 30},
-			20: {40},
-		},
-		names: make(map[int]string),
-		ppid:  make(map[int]int),
-		cpu:   map[int]float64{10: 1.0, 20: 2.0, 30: 0.5, 40: 5.0},
-		rss:   make(map[int]float64),
-	}
+	tree := NewProcessTree([]Proc{
+		{PID: 10, PPID: 1, CPU: 1.0},
+		{PID: 20, PPID: 10, CPU: 2.0},
+		{PID: 30, PPID: 10, CPU: 0.5},
+		{PID: 40, PPID: 20, CPU: 5.0},
+	})
 
 	tests := []struct {
 		name string
@@ -42,16 +38,10 @@ func TestProcessTreeSubtreeCPU(t *testing.T) {
 
 func TestProcessTreeSubtreeCPUHandlesCycles(t *testing.T) {
 	// Defensive: a malformed tree with a cycle must not infinite-loop.
-	tree := &ProcessTree{
-		children: map[int][]int{
-			10: {20},
-			20: {10}, // cycle back to 10
-		},
-		names: make(map[int]string),
-		ppid:  make(map[int]int),
-		cpu:   map[int]float64{10: 1.0, 20: 2.0},
-		rss:   make(map[int]float64),
-	}
+	tree := NewProcessTree([]Proc{
+		{PID: 10, PPID: 20, CPU: 1.0}, // cycle back to 10
+		{PID: 20, PPID: 10, CPU: 2.0},
+	})
 
 	got := tree.SubtreeCPU(10)
 	if got != 3.0 {
