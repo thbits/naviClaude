@@ -434,9 +434,8 @@ func TestDirPickerTwoStageLoad(t *testing.T) {
 		t.Errorf("after walk Selected() = %q, want /proj/sub", got)
 	}
 
-	// Mid-query, a late walk result puts the cursor on the new best match.
+	// Mid-query, a late walk result puts an untouched cursor on the new best match.
 	typeQuery(&m, "dee")
-	m.SetCursor(len(m.filtered) - 1)
 	m, _ = m.Update(home)
 	if got := m.Selected(); got != "/proj/sub/deep" {
 		t.Errorf("after home walk Selected() = %q, want /proj/sub/deep", got)
