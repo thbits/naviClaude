@@ -55,7 +55,7 @@ func TestUsageOnlyReadCountsTheSame(t *testing.T) {
 }
 
 func TestAggregatePeriods(t *testing.T) {
-	loc := time.FixedZone("x", 2*3600)
+	loc := time.Local // what aggregate counts days in
 	now := time.Date(2026, 12, 24, 23, 30, 0, 0, loc)
 	day := func(d int) int64 { return time.Date(2026, 12, d, 0, 0, 0, 0, loc).Unix() }
 	at := func(d, hour int) int64 { return time.Date(2026, 12, d, hour, 5, 0, 0, loc).Unix() }
