@@ -193,6 +193,8 @@ Compared screen by screen and command by command with the version before this wo
 - Escape within half a second of a failed Pi attempt counts as a failure.
 - A Pi reload longer than 5 seconds leaves the row without a session id until it ends.
 - Legacy Codex rollouts do not record v1 subagents, so those stay invisible.
+- Codex rollouts compressed to `.jsonl.zst` are not read: those sessions are missing from the
+  Closed group, search, preview and statistics until Codex unpacks them.
 
 ## Verification
 

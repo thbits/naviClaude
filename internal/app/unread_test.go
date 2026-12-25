@@ -108,3 +108,30 @@ func TestHoverMovesContextMenuCursor(t *testing.T) {
 		t.Error("hover must not close the menu")
 	}
 }
+
+func TestDoneMarkSurvivesCursorPassingOver(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	b.Attention = attention.Done
+	m := paneModel(t, a, b)
+	m.sidebar.SelectByTarget(b.TmuxTarget)
+	m.deferSelectionChange()
+	if m.clearSeenAttentionCmd() != nil {
+		t.Error("b's mark cleared while the preview still shows a")
+	}
+	m.afterSelectionChange()
+	if m.clearSeenAttentionCmd() == nil {
+		t.Error("b is previewed now, so its mark should clear")
+	}
+}
+
+func TestMarkingAnotherUnreadKeepsTheSelectedHold(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	for _, s := range []*session.Session{a, b} {
+		next, _ := m.executeContextAction("mark_unread", s)
+		*m = next.(Model)
+	}
+	if m.clearSeenAttentionCmd() != nil {
+		t.Error("marking b unread cleared a's own unread mark")
+	}
+}

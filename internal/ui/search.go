@@ -6,7 +6,6 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/sahilm/fuzzy"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/styles"
@@ -24,11 +23,22 @@ type SearchModel struct {
 	agents   AgentTags // agent names to match, set only when several are in use
 }
 
-// nameSource searches only project names (higher weight).
-type nameSource []*session.Session
+// nameSource searches one of the names a session goes by (higher weight).
+type nameSource struct {
+	sessions []*session.Session
+	name     func(*session.Session) string
+}
 
-func (s nameSource) String(i int) string { return s[i].ProjectName }
-func (s nameSource) Len() int            { return len(s) }
+func (s nameSource) String(i int) string { return s.name(s.sessions[i]) }
+func (s nameSource) Len() int            { return len(s.sessions) }
+
+// sessionNames are the names a session can be known by; the list shows the
+// display name or slug when there is one.
+var sessionNames = []func(*session.Session) string{
+	func(s *session.Session) string { return s.ProjectName },
+	func(s *session.Session) string { return s.DisplayName },
+	func(s *session.Session) string { return s.Slug },
+}
 
 // fullSource searches all fields (lower weight fallback).
 type fullSource []*session.Session
@@ -50,8 +60,6 @@ func (s fullSource) Len() int { return len(s) }
 func NewSearch() SearchModel {
 	ti := textinput.New()
 	ti.Prompt = "/ "
-	ti.PromptStyle = styles.SearchPrompt
-	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
 	ti.Placeholder = "search sessions..."
 	ti.CharLimit = 128
 	return SearchModel{
@@ -157,12 +165,13 @@ func (m *SearchModel) runSearch() {
 	lower := strings.ToLower(query)
 	bestScore := make(map[int]int) // session index -> best weighted score
 
-	// Fuzzy match on project name (highest weight, typo-tolerant).
-	nameMatches := fuzzy.FindFrom(query, nameSource(m.sessions))
-	for _, match := range nameMatches {
-		s := 3000 + match.Score
-		if s > bestScore[match.Index] {
-			bestScore[match.Index] = s
+	// Fuzzy match on the session's names (highest weight, typo-tolerant).
+	for _, name := range sessionNames {
+		for _, match := range fuzzy.FindFrom(query, nameSource{m.sessions, name}) {
+			s := 3000 + match.Score
+			if s > bestScore[match.Index] {
+				bestScore[match.Index] = s
+			}
 		}
 	}
 
@@ -235,6 +244,5 @@ func (m SearchModel) View() string {
 		return ""
 	}
 
-	inputView := m.input.View()
-	return styles.SearchInput.Width(m.width - 4).Render(inputView)
+	return styles.SearchInput.Width(m.width - 4).Render(inputView(m.input))
 }

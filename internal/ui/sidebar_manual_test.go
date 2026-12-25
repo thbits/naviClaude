@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -231,5 +232,36 @@ func TestNoDropWithinARecencySection(t *testing.T) {
 	}
 	if !m.sameSection(w1, w2) {
 		t.Error("a working row can no longer be reordered among working rows")
+	}
+}
+
+// Auto-scrolling a drag onto a spot it can't land must not snap back to the selection.
+func TestDragOverInvalidSpotKeepsTheScroll(t *testing.T) {
+	m := NewSidebar(40, 12)
+	m.userToggled[ClosedGroupName] = true
+	rows := idleRows(20)
+	for i, s := range idleRows(40)[20:] {
+		s.Status, s.TmuxPaneID = session.StatusClosed, ""
+		s.ID = fmt.Sprintf("c%d", i)
+		rows = append(rows, s)
+	}
+	m.SetSessions(rows)
+	selectID(t, &m, "s1")
+	m.DragSessionOver(5, 3, "%s1")
+	m.ScrollBy(60)
+	want := m.vp.YOffset
+	if want < 50 {
+		t.Fatalf("setup: offset = %d", want)
+	}
+	if _, ok := m.DragSessionOver(5, 5, "%s1"); ok {
+		t.Fatal("setup: a closed row accepted the drop")
+	}
+	m.SetHover(1) // any re-render, as a breathing tick
+	if got := m.vp.YOffset; got != want {
+		t.Errorf("offset = %d during the drag, want %d", got, want)
+	}
+	m.ClearDrop()
+	if got := m.vp.YOffset; got > 5 {
+		t.Errorf("offset = %d after the drag, want the selection on screen", got)
 	}
 }

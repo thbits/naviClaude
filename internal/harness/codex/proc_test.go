@@ -115,3 +115,47 @@ func TestProcStartReadsTheKernel(t *testing.T) {
 		t.Errorf("a dead process started at %v", at)
 	}
 }
+
+func TestEmbeddedReadsOptionsAfterThePrompt(t *testing.T) {
+	env := &fakeEnv{argvs: map[int][]string{
+		1: {"codex", "fix the bug", "--profile", "work"},
+		2: {"codex", "resume", idFresh, "go on", "-p", "work"},
+		3: {"codex", "explain the -p flag"},
+		4: {"codex", "hi", "--", "-p"},
+	}}
+	h := New(Options{})
+	h.env = env
+	for pid, want := range map[int]bool{1: true, 2: true, 3: false, 4: false} {
+		if got := h.embedded(pid, strings.Join(env.argvs[pid], " ")); got != want {
+			t.Errorf("embedded(%q) = %v, want %v", env.argvs[pid], got, want)
+		}
+	}
+	if !h.embedded(9, "codex -p work") {
+		t.Error("without an argv the ps words decide")
+	}
+}
+
+func TestEmbeddedArgs(t *testing.T) {
+	for args, want := range map[string]bool{
+		"codex --profile=work":                     true,
+		"codex --config=x=y":                       true,
+		"codex -cx=y":                              true,
+		"codex -pwork":                             true,
+		"codex -m gpt -p work":                     true,
+		"codex resume -p work " + idFresh:          true,
+		"codex resume " + idFresh + " --no-daemon": true,
+		"/Users/First Last/bin/codex --no-daemon":  true,
+		"codex explain the -p flag":                false,
+		"codex -m gpt fix -c in main.go":           false,
+		"codex -- -p":                              false,
+		"codex -C -p":                              false, // a directory named -p
+		"codex resume " + idFresh + " use -c here": false,
+		"codex resume --last use -c here":          false,
+		"codex --model=gpt":                        false,
+		"":                                         false,
+	} {
+		if got := embeddedArgs(args); got != want {
+			t.Errorf("embeddedArgs(%q) = %v, want %v", args, got, want)
+		}
+	}
+}

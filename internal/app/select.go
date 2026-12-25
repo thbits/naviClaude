@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/thbits/naviClaude/internal/session"
@@ -84,11 +85,13 @@ func (m *Model) applyPendingSelect() tea.Cmd {
 	if s == nil && !m.historyLoaded() {
 		return nil // it may be a closed session of an agent still reading its history
 	}
+	// A popup or the kill prompt keeps the keys, so the request waits for it to close.
+	covered := m.overlayOpen() || m.confirmKill
 	var leave tea.Cmd
-	if s != nil {
+	if s != nil && !covered {
 		leave = m.leaveForJump()
 	}
-	if s == nil || m.typing() || !m.selectInSidebar(s) {
+	if s == nil || covered || m.typing() || !m.selectInSidebar(s) {
 		if m.selectTries--; m.selectTries <= 0 {
 			m.pendingSelect = ""
 		}
@@ -121,6 +124,8 @@ func (m *Model) enterJumped(s *session.Session) tea.Cmd {
 	return cmd
 }
 
+// selectInSidebar moves the cursor to s's row, opening its group and clearing a
+// status filter that hides it.
 func (m *Model) selectInSidebar(s *session.Session) bool {
 	group := s.TmuxSession
 	if s.Status == session.StatusClosed {
@@ -128,10 +133,11 @@ func (m *Model) selectInSidebar(s *session.Session) bool {
 	}
 	pick := func() bool {
 		m.sidebar.ExpandGroup(group)
-		if s.Key() != "" {
-			return m.sidebar.SelectByID(s.Key())
+		i := findRow(m.sidebar.FlatItems(), s)
+		if i >= 0 {
+			m.sidebar.SetCursor(i)
 		}
-		return m.sidebar.SelectByTarget(s.TmuxTarget)
+		return i >= 0
 	}
 	if pick() {
 		return true
@@ -141,6 +147,26 @@ func (m *Model) selectInSidebar(s *session.Session) bool {
 	}
 	m.sidebar.SetStatusFilter(ui.FilterNone)
 	return pick()
+}
+
+// findRow returns the index of s's row, or -1. The pane comes first: a session can
+// have no id yet, and two panes can share one.
+func findRow(items []ui.FlatItem, s *session.Session) int {
+	index := func(match func(*session.Session) bool) int {
+		return slices.IndexFunc(items, func(it ui.FlatItem) bool { return !it.IsGroup && it.Session != nil && match(it.Session) })
+	}
+	if s.TmuxPaneID != "" {
+		if i := index(func(o *session.Session) bool { return o.TmuxPaneID == s.TmuxPaneID }); i >= 0 {
+			return i
+		}
+	}
+	if s.Key() == "" {
+		return index(func(o *session.Session) bool { return samePane(o, s) })
+	}
+	if i := index(func(o *session.Session) bool { return clickID(o) == clickID(s) }); i >= 0 {
+		return i
+	}
+	return index(func(o *session.Session) bool { return o.Key() == s.Key() })
 }
 
 // joinCmds batches the non-nil commands, or returns nil when there are none.

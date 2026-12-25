@@ -46,7 +46,7 @@ func TestCoreOnlyHarnessDegradesQuietly(t *testing.T) {
 	if _, err := resumeCommandFor(h, sess, false); err == nil {
 		t.Error("resume must fail for a harness without Resumer")
 	}
-	if _, ok := m.statsProvider(); ok {
+	if len(m.statsProviders()) != 0 {
 		t.Error("core-only registry must have no stats provider")
 	}
 	if _, cmd := m.openResumePicker(sess, false); cmd != nil {
@@ -65,11 +65,8 @@ func TestClaudeHarnessCaps(t *testing.T) {
 		t.Errorf("unstamped session should resolve to claude caps, got %+v", got)
 	}
 	cmd, err := resumeCommandFor(m.harnessFor(closed), closed, true)
-	if err != nil || cmd != `claude --resume "abc" --fork-session` {
+	if err != nil || cmd != `claude --resume 'abc' --fork-session` {
 		t.Errorf("fork command = %q, %v", cmd, err)
-	}
-	if m.defaultInfo().Label != "Claude" {
-		t.Errorf("default label = %q", m.defaultInfo().Label)
 	}
 }
 

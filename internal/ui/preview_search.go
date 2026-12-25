@@ -36,8 +36,6 @@ func (m *PreviewModel) OpenSearch() {
 	m.ClearSearch()
 	ti := textinput.New()
 	ti.Prompt = "find: "
-	ti.PromptStyle = styles.SearchPrompt
-	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
 	ti.CharLimit = 128
 	ti.Cursor.SetMode(cursor.CursorStatic) // no blink messages to route
 	ti.Width = m.searchInputWidth()
@@ -252,7 +250,7 @@ func (m PreviewModel) renderSearchBar(maxWidth int) string {
 	var left string
 	if m.search.typing {
 		style = styles.PreviewHeaderFocused
-		left = m.search.input.View()
+		left = inputView(m.search.input)
 	} else {
 		left = styles.SearchPrompt.Render("find: ") + lipgloss.NewStyle().Foreground(styles.ColorFg).Render(m.search.query)
 	}

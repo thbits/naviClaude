@@ -57,7 +57,7 @@ func revertTo(t *testing.T, home, dir, rolloutID, base string, keep int64) strin
 func TestRolloutIDs(t *testing.T) {
 	for name, want := range map[string][2]string{
 		"rollout-2026-12-24T22-56-28-" + idFresh + ".jsonl":                  {idFresh, idFresh},
-		"rollout-2026-12-24T22-56-28-" + idFresh + ".jsonl.zst":              {idFresh, idFresh},
+		"rollout-2026-12-24T22-56-28-" + idFresh + ".jsonl.zst":              {}, // nothing here can read it
 		"rollout-2026-12-25T00-47-19-" + idFresh + "_" + idRevert + ".jsonl": {idFresh, idRevert},
 		"rollout-2026-12-25T00-47-19-x_" + idRevert + ".jsonl":               {},
 		"rollout-2026-12-25T00-47-19.jsonl":                                  {},

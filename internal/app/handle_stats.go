@@ -24,14 +24,6 @@ type labeledStats struct {
 	provider harness.StatsProvider
 }
 
-// statsProvider returns the first registered harness that computes stats.
-func (m Model) statsProvider() (harness.StatsProvider, bool) {
-	if ps := m.statsProviders(); len(ps) > 0 {
-		return ps[0].provider, true
-	}
-	return nil, false
-}
-
 // statsProviders returns every registered harness that computes stats.
 func (m Model) statsProviders() []labeledStats {
 	if m.registry == nil {

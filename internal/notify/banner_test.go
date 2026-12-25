@@ -111,6 +111,13 @@ func TestTerminalModeOutsideTmuxWritesRaw(t *testing.T) {
 	}
 }
 
+// Terminals that honour C1 codes end an escape sequence at U+009C (bytes C2 9C).
+func TestCleanDropsControlCharacters(t *testing.T) {
+	if got := clean("a\xc2\x9cb\xc2\x9b31mc\x1b]d\x07e\x7ff\ng ⎇ é"); got != "a b 31mc ]d e f g ⎇ é" {
+		t.Errorf("clean = %q", got)
+	}
+}
+
 func TestOffAndDisabledDoNothing(t *testing.T) {
 	n, calls, writes := fakeNotifier(DesktopOff, "darwin", nil, nil)
 	_ = n.Notify(Banner{Message: "x"})

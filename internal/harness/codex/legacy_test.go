@@ -103,3 +103,37 @@ func TestLegacyStats(t *testing.T) {
 		`{"timestamp":"2026-12-24T09:00:00.100Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":3100,"cached_input_tokens":1200,"output_tokens":90,"total_tokens":3190},"last_token_usage":{"input_tokens":100,"cached_input_tokens":0,"output_tokens":10,"total_tokens":110}}}}`)
 	check(New(Options{Home: home}), stats.Tokens{Input: 1900, Output: 90, CacheRead: 1200})
 }
+
+// An older fork's rollout can open with a copy of its parent's records.
+func TestLegacyForkCountsOnlyItsOwnUsage(t *testing.T) {
+	const idLegacyFork = "01a2a100-0000-7000-8000-000000000001"
+	h, home := newHome(t)
+	if err := os.RemoveAll(filepath.Join(home, "sessions")); err != nil {
+		t.Fatal(err)
+	}
+	parent := writeLegacy(t, home)
+	meta := strings.NewReplacer(idLegacy, idLegacyFork, "2026-12-01T09:00:00.000Z", "2026-12-02T10:00:00.000Z",
+		`"source"`, `"forked_from_id":"`+idLegacy+`","source"`).Replace(legacyLines[0])
+	lines := []string{meta}
+	for _, line := range legacyLines[1:] {
+		lines = append(lines, strings.Replace(line, "2026-12-01T09:00:0", "2026-12-02T10:00:0", 1)) // written again at the fork
+	}
+	lines = append(lines,
+		`{"timestamp":"2026-12-02T10:05:00.000Z","type":"event_msg","payload":{"type":"user_message","message":"fix the login bug","kind":"plain"}}`,
+		`{"timestamp":"2026-12-02T10:05:01.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":3100,"cached_input_tokens":1200,"output_tokens":90,"total_tokens":3190},"last_token_usage":{"input_tokens":100,"cached_input_tokens":0,"output_tokens":10,"total_tokens":110}}}}`)
+	fork := filepath.Join(filepath.Dir(parent), "rollout-2026-12-02T10-00-00-"+idLegacyFork+".jsonl")
+	if err := os.WriteFile(fork, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := h.ComputeStats(0, "all")
+	if want := (stats.Tokens{Input: 1900, Output: 90, CacheRead: 1200}); err != nil || st.Sessions != 2 || st.Prompts != 2 || st.Tokens != want {
+		t.Errorf("sessions %d prompts %d tokens %+v (%v), want 2, 2 and %+v", st.Sessions, st.Prompts, st.Tokens, err, want)
+	}
+	// Without its parent the copy is the only record of that usage.
+	if err := os.Remove(parent); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := New(Options{Home: home}).ComputeStats(0, "all"); st.Prompts != 2 || st.Tokens.Output != 90 {
+		t.Errorf("without the parent: prompts %d tokens %+v", st.Prompts, st.Tokens)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -93,7 +94,7 @@ func (c *Client) KillPane(target string) error {
 
 // PaneExists reports whether target names a live pane.
 func (c *Client) PaneExists(target string) bool {
-	return exec.Command("tmux", "display-message", "-p", "-t", target, "#{pane_id}").Run() == nil
+	return c.PaneID(target) != "" // tmux exits 0 for a missing pane, printing nothing
 }
 
 // PaneID returns target's stable pane id (e.g. "%12"), or "" if it can't be read.
@@ -134,6 +135,7 @@ func escapeSemicolon(arg string) string {
 // PasteText pastes text into a pane as tmux's own paste does, bracketed when the
 // app asked for it, so a multi-line paste isn't submitted line by line.
 func (c *Client) PasteText(target, text string) error {
+	text = dropPasteMarkers(text)
 	if text == "" {
 		return nil // tmux creates no buffer from empty input, so the paste would fail
 	}
@@ -146,6 +148,20 @@ func (c *Client) PasteText(target, text string) error {
 	}
 	return nil
 }
+
+// dropPasteMarkers removes bracketed-paste markers: an end marker in the text would make
+// the app read what follows it as typed keys.
+func dropPasteMarkers(text string) string {
+	for {
+		out := pasteMarkers.Replace(text)
+		if out == text {
+			return out
+		}
+		text = out // removing one can join the halves of another
+	}
+}
+
+var pasteMarkers = strings.NewReplacer("\x1b[200~", "", "\x1b[201~", "")
 
 // pasteBufferName is unique per call, so concurrent sends from separate
 // processes can't paste each other's text out of a shared buffer.
@@ -223,27 +239,18 @@ func (c *Client) DisplayPopup(opts DisplayPopupOptions) error {
 	return nil
 }
 
-// SplitWindowOptions holds parameters for tmux split-window.
-type SplitWindowOptions struct {
-	Target  string // session or window target
-	Command string // optional command to run in the new pane
+// EscapeFormat makes tmux take s literally where it expands formats. "#" before "[" stays
+// single, since tmux passes style markers through unexpanded.
+func EscapeFormat(s string) string {
+	return hashRun.ReplaceAllStringFunc(s, func(run string) string {
+		if strings.HasSuffix(run, "[") {
+			return run
+		}
+		return run + run
+	})
 }
 
-// SplitWindow splits the target window and optionally runs a command in the
-// new pane.
-func (c *Client) SplitWindow(opts SplitWindowOptions) error {
-	args := []string{"split-window"}
-	if opts.Target != "" {
-		args = append(args, "-t", opts.Target)
-	}
-	if opts.Command != "" {
-		args = append(args, opts.Command)
-	}
-	if err := exec.Command("tmux", args...).Run(); err != nil {
-		return fmt.Errorf("tmux split-window: %w", err)
-	}
-	return nil
-}
+var hashRun = regexp.MustCompile(`#+\[?`)
 
 // NewSessionOptions holds parameters for tmux new-session.
 type NewSessionOptions struct {
@@ -257,13 +264,13 @@ type NewSessionOptions struct {
 func (c *Client) NewSessionPrint(opts NewSessionOptions) (string, error) {
 	args := []string{"new-session", "-d", "-P", "-F", printFormat}
 	if opts.Name != "" {
-		args = append(args, "-s", opts.Name)
+		args = append(args, "-s", EscapeFormat(opts.Name))
 	}
 	if opts.WindowName != "" {
-		args = append(args, "-n", opts.WindowName)
+		args = append(args, "-n", EscapeFormat(opts.WindowName))
 	}
 	if opts.StartDir != "" {
-		args = append(args, "-c", opts.StartDir)
+		args = append(args, "-c", EscapeFormat(opts.StartDir))
 	}
 	out, err := exec.Command("tmux", args...).Output()
 	if err != nil {
@@ -281,7 +288,7 @@ func createdTarget(out []byte, name string) string {
 	id, target, _ := strings.Cut(strings.TrimSpace(string(out)), FieldSep)
 	if name != "" && id != "" {
 		exec.Command("tmux", "set-option", "-w", "-t", id, "allow-rename", "off", ";",
-			"rename-window", "-t", id, name).Run()
+			"rename-window", "-t", id, EscapeFormat(name)).Run()
 	}
 	return target
 }
@@ -304,13 +311,16 @@ func (c *Client) PaneCommand(target string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// HasSession reports whether a session named exactly name exists; the "=" prefix
-// stops "dev" matching "dev-tools".
+// exactSession targets the session named exactly name: "=" stops "dev" matching
+// "dev-tools", and ":" stops tmux reading a "." in the name as a pane separator.
+func exactSession(name string) string { return "=" + name + ":" }
+
+// HasSession reports whether a session named exactly name exists.
 func (c *Client) HasSession(name string) bool {
 	if name == "" {
 		return false
 	}
-	return exec.Command("tmux", "has-session", "-t", "="+name).Run() == nil
+	return exec.Command("tmux", "has-session", "-t", exactSession(name)).Run() == nil
 }
 
 // ResizeToClient resizes all windows in a session to match the current client
@@ -346,10 +356,10 @@ func (c *Client) ResizeSession(sessionName string, w, h int) error {
 	}
 
 	// List all windows in the session so we can resize each one.
-	out, err := exec.Command("tmux", "list-windows", "-t", sessionName, "-F", "#{window_index}").Output()
+	out, err := exec.Command("tmux", "list-windows", "-t", exactSession(sessionName), "-F", "#{window_index}").Output()
 	if err != nil {
 		// Fallback: try resizing just the session target.
-		exec.Command("tmux", "resize-window", "-t", sessionName+":", "-x", strconv.Itoa(w), "-y", strconv.Itoa(h)).Run()
+		exec.Command("tmux", "resize-window", "-t", exactSession(sessionName), "-x", strconv.Itoa(w), "-y", strconv.Itoa(h)).Run()
 		return nil
 	}
 
@@ -359,7 +369,7 @@ func (c *Client) ResizeSession(sessionName string, w, h int) error {
 		if line == "" {
 			continue
 		}
-		target := sessionName + ":" + line
+		target := exactSession(sessionName) + line
 		exec.Command("tmux", "resize-window", "-t", target, "-x", ws, "-y", hs).Run()
 	}
 	return nil
@@ -624,7 +634,7 @@ func (c *Client) NewWindow(opts NewWindowOptions) error {
 		args = append(args, "-t", opts.Target)
 	}
 	if opts.Name != "" {
-		args = append(args, "-n", opts.Name)
+		args = append(args, "-n", EscapeFormat(opts.Name))
 	}
 	if opts.Command != "" {
 		args = append(args, opts.Command)
@@ -645,7 +655,7 @@ func (c *Client) NewWindowPrint(opts NewWindowOptions) (string, error) {
 		args = append(args, "-t", opts.Target)
 	}
 	if opts.Name != "" {
-		args = append(args, "-n", opts.Name)
+		args = append(args, "-n", EscapeFormat(opts.Name))
 	}
 	if opts.Command != "" {
 		args = append(args, opts.Command)

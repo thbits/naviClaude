@@ -4,7 +4,9 @@ package codex
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -32,16 +34,19 @@ type Harness struct {
 	processNames []string
 	homeDir      string
 
-	mu       sync.Mutex
-	rollouts map[string]*rollout      // rollout path -> incrementally scanned state
-	metas    map[string]*threadMeta   // rollout path -> first record; nil when unreadable
-	threads  threadIndex              // thread id -> rollout path
-	names    nameIndex                // session_index.jsonl
-	history  map[string]historyEntry  // rollout path -> closed-session summary
-	stats    map[string]*usageSummary // rollout path -> usage buckets
-	open     map[int]openFiles        // TUI pid -> rollouts it holds open (embedded mode)
-	windows  map[string]int           // model id -> context window last seen in a rollout
-	panes    paneSnapshot             // short-lived tmux listing for LiveState
+	mu          sync.Mutex
+	rollouts    map[string]*rollout      // rollout path -> incrementally scanned state
+	metas       map[string]*threadMeta   // rollout path -> first record; nil when unreadable
+	threads     threadIndex              // thread id -> rollout path
+	names       nameIndex                // session_index.jsonl
+	history     map[string]historyEntry  // rollout path -> closed-session summary
+	stats       map[string]*usageSummary // rollout path -> usage buckets
+	statsPath   string                   // file that keeps stats between runs, "" for none
+	statsLoaded bool                     // statsPath has been read
+	statsDirty  bool                     // stats holds what statsPath does not
+	open        map[int]openFiles        // TUI pid -> rollouts it holds open (embedded mode)
+	windows     map[string]int           // model id -> context window last seen in a rollout
+	panes       paneSnapshot             // short-lived tmux listing for LiveState
 
 	subcommands map[procKey]string // what a process whose command line is ambiguous really runs
 
@@ -76,7 +81,12 @@ func New(o Options) *Harness {
 	if len(o.ProcessNames) == 0 {
 		o.ProcessNames = DefaultProcessNames
 	}
+	statsPath := ""
+	if o.Home == "" { // only the user's own Codex home is worth keeping
+		statsPath = defaultStatsPath()
+	}
 	return &Harness{
+		statsPath:    statsPath,
 		command:      o.Command,
 		processNames: o.ProcessNames,
 		homeDir:      o.Home,
@@ -133,12 +143,35 @@ func (h *Harness) StartCommand() string { return h.command }
 
 // ResumeCommand implements harness.Resumer.
 func (h *Harness) ResumeCommand(s *session.Session) string {
-	return h.command + " resume " + shellQuote(s.ID)
+	return h.scriptCommand() + " resume " + shellQuote(s.ID)
 }
 
 // ForkCommand implements harness.Forker.
 func (h *Harness) ForkCommand(s *session.Session) string {
-	return h.command + " fork " + shellQuote(s.ID)
+	return h.scriptCommand() + " fork " + shellQuote(s.ID)
+}
+
+var envAssignRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// scriptCommand is the start command if "sh -c" can run it, else the plain binary: the
+// user's shell aliases and functions do not exist there.
+func (h *Harness) scriptCommand() string {
+	if strings.ContainsAny(h.command, "'\"\\") {
+		return h.command // splitting at spaces would misread it
+	}
+	for _, word := range strings.Fields(h.command) {
+		if envAssignRe.MatchString(word) || word == "exec" || word == "command" {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(word, "~/"); ok {
+			word = "$HOME/" + rest
+		}
+		if _, err := exec.LookPath(os.ExpandEnv(word)); err == nil || filepath.Base(word) == Name {
+			return h.command
+		}
+		break
+	}
+	return Name
 }
 
 func shellQuote(s string) string {

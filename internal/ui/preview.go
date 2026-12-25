@@ -88,8 +88,12 @@ func (m *PreviewModel) SetContent(content string) {
 		m.pending, m.hasPending = content, true
 		return
 	}
-	m.content = content
-	m.refreshViewport()
+	// Measuring every line of a long scrollback is slow, and most captures bring
+	// nothing new. A search repaints, as its highlights follow the theme.
+	if content != m.content || m.HasSearch() {
+		m.content = content
+		m.refreshViewport()
+	}
 	// Only auto-scroll to bottom if the user hasn't scrolled away.
 	// This lets users read history without being yanked back every 200ms.
 	if !m.userScrolled {
@@ -152,15 +156,20 @@ func (m *PreviewModel) SetSize(w, h int) {
 	if m.content != "" {
 		m.refreshViewport()
 	}
+	// Without a session the content is a group summary, read from its top.
+	if m.session != nil && !m.userScrolled && !m.HasSearch() && !m.sel.active {
+		m.viewport.GotoBottom()
+	}
 	if m.search.typing {
 		m.search.input.Width = m.searchInputWidth()
 	}
 }
 
-// ScrollUp scrolls the viewport up by n lines and pauses auto-scroll.
+// ScrollUp scrolls the viewport up by n lines, pausing auto-scroll unless
+// everything still fits.
 func (m *PreviewModel) ScrollUp(n int) {
 	m.viewport.SetYOffset(m.viewport.YOffset - n)
-	m.userScrolled = true
+	m.userScrolled = !m.atBottom()
 }
 
 // ScrollDown scrolls the viewport down by n lines.
@@ -672,6 +681,7 @@ var modelDateSuffix = regexp.MustCompile(`-\d{8}.*$`)
 // "claude-opus-5-5" -> "Opus 5.5"), falling back to the family; another vendor's
 // id is shown as written.
 func modelLabel(id, family string) string {
+	id = plainText(id) // it comes from the agent's transcript
 	fallback := familyLabel(family)
 	lower := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(id)), "[1m]")
 	i := strings.Index(lower, "claude-")

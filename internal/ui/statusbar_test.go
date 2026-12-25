@@ -245,3 +245,16 @@ func (m StatusBarModel) spansForTest() []hintSpan {
 	_, spans := m.layoutHints()
 	return spans
 }
+
+func TestStatusBar_MultiLineMessagesStayOnOneLine(t *testing.T) {
+	sb := NewStatusBar(80, "1.0")
+	want := lipgloss.Height(sb.View())
+	sb.SetError("yaml: unmarshal errors:\n  line 3: bad\n  line 4: bad")
+	if got := lipgloss.Height(sb.View()); got != want {
+		t.Errorf("error bar is %d rows, want %d", got, want)
+	}
+	sb.SetNotice("done\nreally")
+	if got := lipgloss.Height(sb.View()); got != want {
+		t.Errorf("notice bar is %d rows, want %d", got, want)
+	}
+}

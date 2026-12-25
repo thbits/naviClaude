@@ -153,7 +153,7 @@ func (m *Model) applyWindowMoved(msg windowMovedMsg) tea.Cmd {
 		m.sidebar.RenameGroup(msg.renamedFrom, msg.renamedTo)
 		m.saveGroupOrder()
 	}
-	return m.refreshSessionsCmd()
+	return m.refreshNow()
 }
 
 // useManualOrder switches a sort-order setting to "manual" so a drag sticks,

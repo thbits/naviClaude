@@ -14,12 +14,17 @@ type NameInputModel struct {
 	width  int
 }
 
+// inputView draws ti in the current theme's colors, which can change while it is open.
+func inputView(ti textinput.Model) string {
+	ti.PromptStyle = styles.SearchPrompt
+	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
+	return ti.View()
+}
+
 // NewNameInput creates a NameInputModel for naming new tmux sessions.
 func NewNameInput() NameInputModel {
 	ti := textinput.New()
 	ti.Prompt = "Session name: "
-	ti.PromptStyle = styles.SearchPrompt
-	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
 	ti.Placeholder = "enter name or press Enter for default"
 	ti.CharLimit = 64
 	return NameInputModel{input: ti}
@@ -29,10 +34,8 @@ func NewNameInput() NameInputModel {
 func NewRenameInput() NameInputModel {
 	ti := textinput.New()
 	ti.Prompt = "Rename: "
-	ti.PromptStyle = styles.SearchPrompt
-	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
 	ti.Placeholder = "new name (empty to clear)"
-	ti.CharLimit = 64
+	ti.CharLimit = 0 // it opens on the current name, which a limit would cut
 	return NameInputModel{input: ti}
 }
 
@@ -94,6 +97,5 @@ func (m NameInputModel) View() string {
 	if !m.active {
 		return ""
 	}
-	inputView := m.input.View()
-	return styles.SearchInput.Width(m.width - 4).Render(inputView)
+	return styles.SearchInput.Width(m.width - 4).Render(inputView(m.input))
 }

@@ -255,7 +255,7 @@ func (m StatsModel) renderAgents(s *stats.Stats) []string {
 		countWidth = max(countWidth, len(counts[i]))
 	}
 	for i, a := range s.Agents {
-		lines = append(lines, "  "+styles.DetailLabel.Render(fmt.Sprintf("%-*s ", nameWidth, a.Label))+
+		lines = append(lines, "  "+styles.DetailLabel.Render(padDisplay(a.Label, nameWidth)+" ")+
 			styles.DetailValue.Render(fmt.Sprintf("%*s", countWidth, counts[i]))+
 			styles.DetailLabel.Render(" · "+statsTokens(a.Tokens)))
 	}
@@ -270,8 +270,10 @@ func (m StatsModel) renderProjects(s *stats.Stats, most int) []string {
 	lines := []string{styles.DetailLabel.Render("Top projects") + styles.HelpDesc.Render("  sessions / prompts")}
 	nameWidth, countWidth := 0, 0
 	counts := make([]string, len(projects))
+	names := make([]string, len(projects))
 	for i, p := range projects {
-		nameWidth = max(nameWidth, ansi.StringWidth(p.Name))
+		names[i] = plainText(p.Name)
+		nameWidth = max(nameWidth, ansi.StringWidth(names[i]))
 		counts[i] = fmt.Sprintf(" / %s", statsCount(p.Prompts))
 		countWidth = max(countWidth, len(fmt.Sprintf(" %d", p.Sessions))+len(counts[i]))
 	}
@@ -283,7 +285,7 @@ func (m StatsModel) renderProjects(s *stats.Stats, most int) []string {
 	maxSessions := max(projects[0].Sessions, 1)
 	for i, p := range projects {
 		bar := strings.Repeat("\u2588", max(p.Sessions*statsBarWidth/maxSessions, 1))
-		name := fmt.Sprintf("%-*s ", nameWidth, truncateDisplayLeft(p.Name, nameWidth))
+		name := padDisplay(truncateDisplayLeft(names[i], nameWidth), nameWidth) + " "
 		lines = append(lines, "  "+styles.DetailLabel.Render(name)+styles.StatsBar.Render(bar)+
 			styles.DetailValue.Render(fmt.Sprintf(" %d", p.Sessions))+styles.DetailLabel.Render(counts[i]))
 	}
@@ -385,7 +387,7 @@ func (m StatsModel) renderModels(s *stats.Stats, most int) []string {
 		if mu.Family == "opus" {
 			barStyle = styles.StatsBarAlt
 		}
-		row := "  " + styles.DetailLabel.Render(fmt.Sprintf("%-*s", labelWidth, familyLabel(mu.Family))) + " "
+		row := "  " + styles.DetailLabel.Render(padDisplay(familyLabel(mu.Family), labelWidth)) + " "
 		if barWidth > 0 {
 			row += barStyle.Render(strings.Repeat("\u2588", barWidth)) + " "
 		}

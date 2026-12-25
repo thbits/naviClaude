@@ -1,7 +1,9 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,7 +16,7 @@ type AliasStore struct {
 	mu      sync.RWMutex
 	aliases map[string]string
 
-	// loadErr keeps the last unmarshal error so LoadErr can tell corrupt from empty.
+	// loadErr keeps the last read error so LoadErr can tell corrupt from empty.
 	loadErr error
 }
 
@@ -49,19 +51,34 @@ func (s *AliasStore) All() map[string]string {
 	return out
 }
 
-// Set stores (or updates) a display name for a session and persists to disk.
+// Set stores (or, for an empty name, removes) a session's display name. It merges into the
+// file as it is now: other naviClaude instances write it too.
 func (s *AliasStore) Set(sessionID, name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if name == "" {
-		delete(s.aliases, sessionID)
-	} else {
-		s.aliases[sessionID] = name
+	aliases := s.aliases
+	if s.path != "" {
+		unlock, err := lockDir(filepath.Dir(s.path))
+		if err == nil { // some network homes can't lock a directory; a rename still has to work
+			defer unlock()
+		}
+		if aliases, err = readAliases(s.path); err != nil {
+			return fmt.Errorf("cannot read %s, so it was left as it is: %w", s.path, err)
+		}
 	}
-	return s.save()
+	if name == "" {
+		delete(aliases, sessionID)
+	} else {
+		aliases[sessionID] = name
+	}
+	if err := s.save(aliases); err != nil {
+		return err
+	}
+	s.aliases, s.loadErr = aliases, nil
+	return nil
 }
 
-// LoadErr returns the last unmarshal error; nil when the file loaded or was missing.
+// LoadErr returns the last read error; nil when the file loaded or was missing.
 func (s *AliasStore) LoadErr() error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -69,24 +86,35 @@ func (s *AliasStore) LoadErr() error {
 }
 
 func (s *AliasStore) load() {
-	data, err := os.ReadFile(s.path)
+	aliases, err := readAliases(s.path)
+	if err == nil {
+		s.aliases = aliases
+	}
+	s.loadErr = err
+}
+
+// readAliases reads the file at path; a missing or empty one holds no names.
+func readAliases(path string) (map[string]string, error) {
+	aliases := map[string]string{}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) || (err == nil && len(bytes.TrimSpace(data)) == 0) {
+		return aliases, nil
+	}
 	if err != nil {
-		// A missing file is the normal first-run case, not corruption.
-		s.loadErr = nil
-		return
+		return nil, err
 	}
-	if err := json.Unmarshal(data, &s.aliases); err != nil {
-		// Preserve the existing (empty) map but remember the corruption so it
-		// is not silently hidden.
-		s.loadErr = err
-		return
+	if err := json.Unmarshal(data, &aliases); err != nil {
+		return nil, err
 	}
-	s.loadErr = nil
+	if aliases == nil { // the file says null
+		aliases = map[string]string{}
+	}
+	return aliases, nil
 }
 
 // save writes via a temp file and rename so neither readers nor a crash see a
 // partial file. Callers hold s.mu.
-func (s *AliasStore) save() error {
+func (s *AliasStore) save(aliases map[string]string) error {
 	if s.path == "" {
 		return nil
 	}
@@ -94,7 +122,7 @@ func (s *AliasStore) save() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(s.aliases, "", "  ")
+	data, err := json.MarshalIndent(aliases, "", "  ")
 	if err != nil {
 		return err
 	}

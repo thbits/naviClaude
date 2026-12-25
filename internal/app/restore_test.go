@@ -74,7 +74,7 @@ func TestPlanSamePane(t *testing.T) {
 	if a.Kind != restoreSamePane || a.Pane != "work:2.1" {
 		t.Fatalf("action = %+v, want same pane work:2.1", a)
 	}
-	if a.Command != `claude --resume "id1"` {
+	if a.Command != `claude --resume 'id1'` {
 		t.Fatalf("Command = %q", a.Command)
 	}
 }
@@ -97,6 +97,16 @@ func TestPlanCwdMismatchUsesNewWindow(t *testing.T) {
 	a := planOne(t, workEntry("id1"), []tmux.PaneInfo{shellPane("work:2.1", "zsh", "/other")})
 	if a.Kind != restoreNewWindow {
 		t.Fatalf("Kind = %v, want new window when the pane is in another dir", a.Kind)
+	}
+}
+
+func TestPlanAgentElsewhereStillUsesItsPane(t *testing.T) {
+	// codex -C /work/api started from a pane in ~: the pane comes back in ~.
+	s := &session.Session{ID: "id1", Harness: "claude", CWD: "/work/api", PaneCWD: "/home", SessionFile: "/t/id1.jsonl", TmuxTarget: "work:2.1"}
+	e := liveEntries([]*session.Session{s}, restoreRegistry(), allExist)[0]
+	a := planOne(t, e, []tmux.PaneInfo{shellPane("work:2.1", "zsh", "/home")})
+	if a.Kind != restoreSamePane || a.Entry.CWD != "/work/api" {
+		t.Fatalf("action = %+v, want the original pane, resuming in /work/api", a)
 	}
 }
 

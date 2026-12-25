@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 
 	"gopkg.in/yaml.v3"
@@ -107,6 +106,14 @@ func mergeMapping(dst, want, have *yaml.Node) {
 			}
 			sub := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 			mergeMapping(sub, val, old)
+			if di >= 0 && dst.Content[di+1].Kind == yaml.AliasNode {
+				if len(sub.Content) == 0 {
+					continue
+				}
+				// Other sections may share the anchor, so the change goes into a copy.
+				sub = copyNode(dst.Content[di+1].Alias)
+				mergeMapping(sub, val, old)
+			}
 			if di >= 0 {
 				// A null or scalar where a section belongs: replace it outright.
 				if len(sub.Content) > 0 || dst.Content[di+1].Tag != "!!null" {
@@ -127,6 +134,17 @@ func mergeMapping(dst, want, have *yaml.Node) {
 			dst.Content = append(dst.Content, plainKey(key), val)
 		}
 	}
+}
+
+// copyNode is a deep copy without anchors, which a document may define only once.
+func copyNode(n *yaml.Node) *yaml.Node {
+	c := *n
+	c.Anchor = ""
+	c.Content = make([]*yaml.Node, len(n.Content))
+	for i, child := range n.Content {
+		c.Content[i] = copyNode(child)
+	}
+	return &c
 }
 
 // replaceValue swaps the value of the key at di, keeping the old value's comments.
@@ -167,52 +185,4 @@ func sameValue(a, b *yaml.Node) bool {
 		return false
 	}
 	return reflect.DeepEqual(va, vb)
-}
-
-// writeFileAtomic replaces path via a synced temp file and rename, so a crash
-// leaves either the old file or the new one, never a truncated mix.
-func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
-	// Write through a symlink (e.g. a dotfiles repo) instead of replacing it.
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
-		path = resolved
-	}
-	if fi, err := os.Stat(path); err == nil {
-		perm = fi.Mode().Perm()
-	}
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer func() {
-		if tmpName != "" {
-			_ = os.Remove(tmpName)
-		}
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(perm); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		return err
-	}
-	tmpName = ""
-	// Persist the rename itself; best effort, as not every filesystem allows it.
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		d.Close()
-	}
-	return nil
 }

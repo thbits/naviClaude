@@ -1,6 +1,8 @@
 package session
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -41,5 +43,28 @@ func TestParseProcessTableNamesProgramInSpacedPath(t *testing.T) {
 	}
 	if want := []string{"claude", "vim", "away"}; !slices.Equal(names, want) {
 		t.Errorf("names = %q, want %q", names, want)
+	}
+}
+
+func TestBuildProcessTreeReportsFailedPS(t *testing.T) {
+	if err := BuildProcessTree().Err(); err != nil {
+		t.Fatalf("working ps: %v", err)
+	}
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if BuildProcessTree().Err() == nil {
+		t.Error("a ps that failed must not look like an empty process table")
+	}
+	psWorked.Store(false)
+	defer psWorked.Store(true)
+	if err := BuildProcessTree().Err(); err != nil {
+		t.Errorf("a ps that never worked (BusyBox): %v, want detection to go on with tmux's names", err)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if err := BuildProcessTree().Err(); err != nil {
+		t.Errorf("a machine without ps: %v, want detection to go on with tmux's names", err)
 	}
 }

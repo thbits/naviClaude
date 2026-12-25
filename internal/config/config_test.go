@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -191,6 +192,27 @@ func TestLoadInvalidYAML(t *testing.T) {
 	_, err := Load(path)
 	if err == nil {
 		t.Fatal("expected error for invalid YAML, got nil")
+	}
+}
+
+func TestLoadKeepsValidFieldsBesideATypeError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	os.WriteFile(path, []byte("notifications:\n  enabled: false\n  volume: loud\nsidebar_width: wide\ntheme: nord\npopup_width: -3\n"), 0o644)
+	cfg, err := Load(path)
+	if err == nil {
+		t.Fatal("a type error must still be reported")
+	}
+	want := DefaultConfig()
+	want.Notifications.Enabled = false
+	want.Theme = "nord"
+	if !reflect.DeepEqual(cfg, want) {
+		t.Errorf("Load = %+v\nwant %+v", cfg, want)
+	}
+
+	// A file that does not parse has no fields to trust.
+	os.WriteFile(path, []byte("theme: nord\nkeys: [unclosed\n"), 0o644)
+	if cfg, err := Load(path); err == nil || !reflect.DeepEqual(cfg, DefaultConfig()) {
+		t.Errorf("syntax error: %v, %+v", err, cfg)
 	}
 }
 

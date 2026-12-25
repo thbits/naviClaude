@@ -73,11 +73,26 @@ func (m *Model) sidebarDetailCmd() tea.Cmd {
 	return loadSidebarDetailCmd(m.harnessFor(sel), sel)
 }
 
-func (m *Model) applySidebarDetail(msg sidebarDetailMsg) {
+func (m *Model) applySidebarDetail(msg sidebarDetailMsg) tea.Cmd {
 	m.sidebar.SetBranch(msg.cwd, msg.ref, msg.inRepo)
-	if sel := m.sidebar.SelectedSession(); sel != nil && sel.ID == msg.sessionID {
-		m.sidebar.SetActivity(msg.sessionID, msg.activity)
+	sel := m.sidebar.SelectedSession()
+	if sel == nil || sel.ID != msg.sessionID {
+		return nil
 	}
+	m.sidebar.SetActivity(msg.sessionID, msg.activity)
+	if msg.activity == nil || msg.sessionID != m.metricsSessionID {
+		return nil
+	}
+	if model := msg.activity.Model; model != "" && model != m.liveModel {
+		m.liveModel = model
+		m.showHeaderMetrics()
+	}
+	// Selected before its first prompt, there was no transcript to load metrics from.
+	if m.currentMetrics == nil && !m.metricsInFlight {
+		m.metricsInFlight = true
+		return loadMetricsCmd(m.harnessFor(sel), sel)
+	}
+	return nil
 }
 
 // backgroundMsg carries the running subagents and shells of every live session.

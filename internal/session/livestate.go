@@ -18,6 +18,7 @@ type LiveEntry struct {
 	ID          string `json:"id"`
 	Harness     string `json:"harness"`
 	CWD         string `json:"cwd"`
+	PaneCWD     string `json:"pane_cwd,omitempty"` // the pane's directory; "" = same as CWD
 	Project     string `json:"project"`
 	SessionFile string `json:"session_file"`
 	TmuxSession string `json:"tmux_session"`
@@ -189,6 +190,23 @@ func flockFile(path string, how int) (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
+	return flock(f, how)
+}
+
+// lockDir waits for an exclusive flock on dir itself, which leaves no lock file among the
+// user's config files.
+func lockDir(dir string) (release func(), err error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	return flock(f, syscall.LOCK_EX)
+}
+
+func flock(f *os.File, how int) (release func(), err error) {
 	if err := syscall.Flock(int(f.Fd()), how); err != nil {
 		f.Close()
 		return nil, err

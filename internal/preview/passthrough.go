@@ -220,6 +220,79 @@ func baseKey(msg tea.KeyMsg) string {
 	case tea.KeyCtrlZ:
 		return "C-z"
 
+	case tea.KeyCtrlAt:
+		return "C-@"
+
+	case tea.KeyCtrlBackslash:
+		return `C-\`
+
+	case tea.KeyCtrlCaret:
+		return "C-^"
+
+	case tea.KeyCtrlUnderscore:
+		return "C-_"
+
+	// Modified navigation keys
+	case tea.KeyCtrlUp:
+		return "C-Up"
+
+	case tea.KeyCtrlDown:
+		return "C-Down"
+
+	case tea.KeyCtrlLeft:
+		return "C-Left"
+
+	case tea.KeyCtrlRight:
+		return "C-Right"
+
+	case tea.KeyCtrlHome:
+		return "C-Home"
+
+	case tea.KeyCtrlEnd:
+		return "C-End"
+
+	case tea.KeyCtrlPgUp:
+		return "C-PPage"
+
+	case tea.KeyCtrlPgDown:
+		return "C-NPage"
+
+	case tea.KeyShiftUp:
+		return "S-Up"
+
+	case tea.KeyShiftDown:
+		return "S-Down"
+
+	case tea.KeyShiftLeft:
+		return "S-Left"
+
+	case tea.KeyShiftRight:
+		return "S-Right"
+
+	case tea.KeyShiftHome:
+		return "S-Home"
+
+	case tea.KeyShiftEnd:
+		return "S-End"
+
+	case tea.KeyCtrlShiftUp:
+		return "C-S-Up"
+
+	case tea.KeyCtrlShiftDown:
+		return "C-S-Down"
+
+	case tea.KeyCtrlShiftLeft:
+		return "C-S-Left"
+
+	case tea.KeyCtrlShiftRight:
+		return "C-S-Right"
+
+	case tea.KeyCtrlShiftHome:
+		return "C-S-Home"
+
+	case tea.KeyCtrlShiftEnd:
+		return "C-S-End"
+
 	default:
 		return ""
 	}

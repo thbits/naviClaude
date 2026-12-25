@@ -28,11 +28,10 @@ type threadIndex struct {
 	dirs     map[string]time.Time   // recent day directory -> its mtime when last listed
 }
 
-// rolloutIDs extracts the ids from a rollout file name, "" when it has none. They are the
-// same until the user edits an earlier prompt: the thread then goes on in a new file,
-// named <thread id>_<rollout id>.
+// rolloutIDs extracts the ids from a rollout file name, "" when it has none or is compressed (.zst).
+// Editing an earlier prompt moves a thread to a new file, named <thread id>_<rollout id>.
 func rolloutIDs(name string) (thread, rollout string) {
-	name, ok := strings.CutSuffix(strings.TrimSuffix(name, ".zst"), ".jsonl")
+	name, ok := strings.CutSuffix(name, ".jsonl")
 	if !ok || !strings.HasPrefix(name, "rollout-") {
 		return "", ""
 	}
@@ -273,7 +272,7 @@ func currentRollouts(files []rolloutFile) []rolloutFile {
 	for _, f := range files {
 		if f.rollout == newest[f.id] {
 			kept = append(kept, f)
-			newest[f.id] = "" // a compressed copy next to it is the same rollout
+			newest[f.id] = "" // the same rollout in another directory is a copy
 		}
 	}
 	return kept

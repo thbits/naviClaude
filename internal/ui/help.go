@@ -136,28 +136,64 @@ func (m HelpModel) View() string {
 		{"Esc", "Back to list"},
 	}
 
-	listCol := append([]string{styles.HelpTitle.Render("List Mode")}, renderBindings(listBindings)...)
-	otherCol := append([]string{styles.HelpTitle.Render("Passthrough Mode")}, renderBindings(passthroughBindings)...)
-	otherCol = append(otherCol, "", styles.HelpTitle.Render("Search"))
-	otherCol = append(otherCol, renderBindings(searchBindings)...)
-	otherCol = append(otherCol, "", styles.HelpTitle.Render("Changed Files"))
-	otherCol = append(otherCol, renderBindings(changedFilesBindings)...)
+	// columns returns the list-mode keys and the other modes' keys under heading titles.
+	columns := func(heading lipgloss.Style) (list, other string) {
+		listCol := append([]string{heading.Render("List Mode")}, renderBindings(listBindings)...)
+		otherCol := append([]string{heading.Render("Passthrough Mode")}, renderBindings(passthroughBindings)...)
+		otherCol = append(otherCol, "", heading.Render("Search"))
+		otherCol = append(otherCol, renderBindings(searchBindings)...)
+		otherCol = append(otherCol, "", heading.Render("Changed Files"))
+		otherCol = append(otherCol, renderBindings(changedFilesBindings)...)
+		return strings.Join(listCol, "\n"), strings.Join(otherCol, "\n")
+	}
 
 	footer := styles.HelpDesc.Render("Press any key to close")
 	render := func(body string) string {
 		return styles.HelpBorder.Render(strings.Join([]string{title, "", body, "", footer}, "\n"))
 	}
 
-	stacked := render(strings.Join(listCol, "\n") + "\n\n" + strings.Join(otherCol, "\n"))
-	if m.height <= 0 || lipgloss.Height(stacked) <= m.height {
-		return stacked
+	list, other := columns(styles.HelpTitle)
+	body := list + "\n\n" + other
+	if m.width <= 0 || m.height <= 0 {
+		return render(body)
 	}
-	// Too tall for the terminal: put the sections side by side when that fits.
-	side := render(lipgloss.JoinHorizontal(lipgloss.Top, strings.Join(listCol, "\n"), "    ", strings.Join(otherCol, "\n")))
-	if lipgloss.Width(side) <= m.width {
-		return side
+	room := max(m.width-styles.HelpBorder.GetHorizontalFrameSize(), 1)
+	body = clipLines(body, room)
+	if view := render(body); lipgloss.Height(view) <= m.height {
+		return view
 	}
-	return stacked
+
+	// Too tall for the terminal: put the sections side by side, cutting the list-mode
+	// descriptions to the columns left, then without the blank lines under headings.
+	for _, heading := range []lipgloss.Style{styles.HelpTitle, styles.HelpTitle.MarginBottom(0)} {
+		list, other := columns(heading)
+		listRoom := room - lipgloss.Width(other) - len(helpGutter)
+		if listRoom < helpMinListWidth {
+			break
+		}
+		body = lipgloss.JoinHorizontal(lipgloss.Top, clipLines(list, listRoom), helpGutter, other)
+		if view := render(body); lipgloss.Height(view) <= m.height {
+			return view
+		}
+	}
+	// Still too tall: drop rows from the end so the way out stays on screen.
+	rows := strings.Split(body, "\n")
+	over := lipgloss.Height(render(body)) - m.height
+	return render(strings.Join(rows[:max(len(rows)-over, 1)], "\n"))
+}
+
+const (
+	helpGutter       = "    " // between the side-by-side columns
+	helpMinListWidth = 30     // narrower than this the list-mode keys lose their meaning
+)
+
+// clipLines cuts every line of s to width columns.
+func clipLines(s string, width int) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = truncateDisplay(l, width)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func renderBindings(bindings []helpBinding) []string {

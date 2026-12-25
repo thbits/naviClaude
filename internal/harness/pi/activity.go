@@ -49,7 +49,13 @@ func (h *Harness) LoadActivity(s *session.Session) (*session.SessionActivity, er
 	if have {
 		act.TurnStart, act.LastAssistant, act.TurnEnded = m.turnStart, m.lastAssistant, m.turnEnded
 		act.TokensUsed, act.Model, act.Failure = m.tokens, m.model, m.failure
-		if !live && !m.turnEnded {
+		// What an earlier run left unanswered died with its process.
+		started, known := h.live.start(s.PID)
+		stale := s.PID > 0 && known && m.lastTS.Before(started.Add(-liveStartSlack))
+		if !live && stale {
+			act.TurnEnded = true
+		}
+		if !live && !act.TurnEnded {
 			for _, p := range m.pending {
 				if act.Tool == "" {
 					act.Tool, act.Target = p.name, p.target
@@ -166,8 +172,8 @@ func (h *Harness) ContextLimit(modelID, family string, _ int) int {
 	return 0
 }
 
-// agentDir is Pi's state directory, honouring its env override.
-func agentDir() string {
+// AgentDir is Pi's state directory, honouring its env override.
+func AgentDir() string {
 	if dir := os.Getenv("PI_CODING_AGENT_DIR"); dir != "" {
 		return expandHome(dir)
 	}
@@ -193,7 +199,7 @@ type modelsCache struct {
 }
 
 func (c *modelsCache) window(id string) int {
-	path := filepath.Join(agentDir(), "models.json")
+	path := filepath.Join(AgentDir(), "models.json")
 	fi, err := os.Stat(path)
 	if err != nil {
 		return 0

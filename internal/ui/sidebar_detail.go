@@ -317,6 +317,7 @@ func repoSegments(ref session.GitRef, files []session.ChangedFile, maxWidth int)
 	if ref.Repo == "" {
 		return segs
 	}
+	ref.Repo = plainText(ref.Repo) // a directory name
 	repo := []segment{seg(styles.IconRepo+" ", styles.ColorPurple), flexSeg(ref.Repo, styles.ColorFg), seg(" ", styles.ColorFg)}
 	over := segmentsWidth(repo) + segmentsWidth(segs) - maxWidth
 	if over > ansi.StringWidth(ref.Repo)-4 {

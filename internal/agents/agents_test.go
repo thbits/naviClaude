@@ -94,3 +94,14 @@ func TestBuildAllIncludesEveryHarness(t *testing.T) {
 		t.Errorf("names = %v, want claude first then codex and pi", got)
 	}
 }
+
+func TestBuildExpandsHomeInPiAgentDir(t *testing.T) {
+	home := isolate(t)
+	t.Setenv("PI_CODING_AGENT_DIR", "~/pi-state")
+	if err := os.MkdirAll(filepath.Join(home, "pi-state"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(Build(config.DefaultConfig())); len(got) != 2 || got[1] != "pi" {
+		t.Errorf("names = %v, want [claude pi]", got)
+	}
+}

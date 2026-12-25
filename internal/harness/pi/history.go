@@ -83,7 +83,7 @@ func (h *Harness) flatDirs() []string {
 	if dir := os.Getenv("PI_CODING_AGENT_SESSION_DIR"); dir != "" {
 		dirs = append(dirs, expandHome(dir))
 	}
-	if dir := settingsSessionDir(filepath.Join(agentDir(), "settings.json"), ""); dir != "" {
+	if dir := settingsSessionDir(filepath.Join(AgentDir(), "settings.json"), ""); dir != "" {
 		dirs = append(dirs, dir)
 	}
 	h.mu.Lock()
@@ -116,7 +116,7 @@ func listJSONL(dir string, seen map[string]bool, out []string) []string {
 func (h *Harness) sessionFiles() []string {
 	seen := map[string]bool{}
 	var out []string
-	root := filepath.Join(agentDir(), "sessions")
+	root := filepath.Join(AgentDir(), "sessions")
 	if entries, err := os.ReadDir(root); err == nil {
 		for _, e := range entries {
 			if e.IsDir() {
@@ -133,7 +133,7 @@ func (h *Harness) sessionFiles() []string {
 // sessionFilesFor lists the files that can hold sessions of cwd.
 func (h *Harness) sessionFilesFor(cwd string) []string {
 	seen := map[string]bool{}
-	out := listJSONL(filepath.Join(agentDir(), "sessions", sessionDirName(cwd)), seen, nil)
+	out := listJSONL(filepath.Join(AgentDir(), "sessions", sessionDirName(cwd)), seen, nil)
 	if dir := settingsSessionDir(filepath.Join(cwd, ".pi", "settings.json"), cwd); dir != "" {
 		out = listJSONL(dir, seen, out)
 	}

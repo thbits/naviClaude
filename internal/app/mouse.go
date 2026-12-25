@@ -85,6 +85,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// A mouse interaction also means the user is in control; cancel any pending
 	// startup restore so it cannot later steal focus (mirrors handleKey).
 	m.restoredLastSession = true
+	m.pendingSelect = ""
 	m.statusbar.ClearError()
 
 	if m.overlayOpen() {
@@ -275,7 +276,7 @@ func (m Model) pasteIntoPreview() (tea.Model, tea.Cmd) {
 	if paste == nil {
 		paste = m.pasteClipboard
 	}
-	target := sel.TmuxTarget
+	target := paneAddr(sel)
 	return m, tea.Batch(focus, func() tea.Msg { return clipboardPastedMsg{err: paste(target)} })
 }
 

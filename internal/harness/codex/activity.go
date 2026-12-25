@@ -116,7 +116,7 @@ func (l lifetime) covers(heard time.Time) bool {
 }
 
 func (h *Harness) lifetime(run runner) lifetime {
-	if pid, ok := h.daemonPID(); ok && !embeddedArgs(run.args) {
+	if pid, ok := h.daemonPID(); ok && !h.embedded(run.pid, run.args) {
 		if processAlive(pid) {
 			return lifetime{since: h.env.started(pid)}
 		}
@@ -142,9 +142,8 @@ func (h *Harness) liveTerminals(snap snapshot, run runner) int {
 	return n
 }
 
-// subagentCalls lists the subagents still at work. The parent's record alone leaks one whose
-// approval was refused or that a crash cut off, so a child whose own last turn ended does not
-// count, nor one last heard of before the process running the session started.
+// subagentCalls lists the subagents still at work. The parent never records the end of one that was
+// refused or crashed, so the child's own last turn and the process's start decide too.
 func (h *Harness) subagentCalls(parent snapshot, run runner) []subagentCall {
 	var runs []subagentCall
 	var life lifetime

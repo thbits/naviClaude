@@ -18,6 +18,7 @@ type changedFilesMsg struct {
 	sessionID string
 	files     []session.ChangedFile
 	mtime     time.Time
+	unchanged bool // the stamp had not advanced, so nothing was loaded
 }
 
 // editorDoneMsg signals that the $EDITOR process exited. err is non-nil if the

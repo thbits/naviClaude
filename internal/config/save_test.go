@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -108,6 +109,65 @@ func TestSaveRefusesUnparsableFile(t *testing.T) {
 				t.Errorf("file changed to %q", got)
 			}
 		})
+	}
+}
+
+func TestSaveKeepsAliasedSections(t *testing.T) {
+	const content = "x-quiet: &quiet\n  enabled: false\n  cooldown: 9s\nnotifications: *quiet\ntheme: nord\n"
+	p := writeTemp(t, content)
+	cfg, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Theme = "dracula"
+	if err := Save(cfg, p); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readFile(t, p), strings.Replace(content, "nord", "dracula", 1); got != want {
+		t.Errorf("saved:\n%s\nwant:\n%s", got, want)
+	}
+	// A change inside the section leaves the anchor, which other sections may share.
+	cfg.Notifications.Click = "pane"
+	if err := Save(cfg, p); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(p)
+	if err != nil || !reflect.DeepEqual(loaded, cfg) {
+		t.Errorf("round trip: %v\n got %+v\nwant %+v", err, loaded, cfg)
+	}
+	if got := readFile(t, p); !strings.Contains(got, "x-quiet: &quiet\n  enabled: false\n  cooldown: 9s\nnotifications:\n") {
+		t.Errorf("anchor changed:\n%s", got)
+	}
+}
+
+func TestSaveLeavesReadOnlyFileAndFollowsDanglingLink(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Theme = "dracula"
+	if os.Getuid() != 0 {
+		p := writeTemp(t, "theme: nord\n")
+		if err := os.Chmod(p, 0o400); err != nil {
+			t.Fatal(err)
+		}
+		if err := Save(cfg, p); !errors.Is(err, os.ErrPermission) {
+			t.Errorf("read-only file: err = %v", err)
+		}
+		if got := readFile(t, p); got != "theme: nord\n" {
+			t.Errorf("read-only file = %q", got)
+		}
+	}
+	dir := t.TempDir()
+	link := filepath.Join(dir, "config.yaml")
+	if err := os.Symlink("dotfiles.yaml", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(cfg, link); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("symlink replaced: %v %v", fi, err)
+	}
+	if got := readFile(t, filepath.Join(dir, "dotfiles.yaml")); got != "theme: dracula\n" {
+		t.Errorf("target = %q", got)
 	}
 }
 

@@ -1,8 +1,8 @@
 package claude
 
 import (
-	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/thbits/naviClaude/internal/harness"
@@ -22,7 +22,12 @@ var (
 // ResumeCommand resumes by session ID; the literal binary is used (not the
 // configured start command) because aliases may not accept --resume.
 func (h *Harness) ResumeCommand(s *session.Session) string {
-	return fmt.Sprintf("claude --resume %q", s.ID)
+	return "claude --resume " + shellQuote(s.ID)
+}
+
+// shellQuote single-quotes s: a shell still expands "$" and backticks inside double quotes.
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // ForkCommand resumes the session into a new forked session ID.
@@ -95,7 +100,7 @@ func transcriptPath(s *session.Session) string {
 	if s.SessionFile != "" {
 		return s.SessionFile
 	}
-	return SessionFilePath(s.ID, s.CWD)
+	return findTranscript(s.ID, s.CWD)
 }
 
 var _ harness.StatsProvider = (*Harness)(nil)

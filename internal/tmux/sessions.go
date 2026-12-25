@@ -50,7 +50,7 @@ func ParseSessions(raw string) []SessionInfo {
 // RenameSession renames tmux session oldName to newName, reporting tmux's own
 // message (e.g. "duplicate session") on failure.
 func (c *Client) RenameSession(oldName, newName string) error {
-	return runReporting("rename-session", "-t", "="+oldName, newName)
+	return runReporting("rename-session", "-t", exactSession(oldName), EscapeFormat(newName))
 }
 
 // MoveWindow moves the window holding srcPane next to the window holding dstPane,
@@ -70,7 +70,7 @@ func (c *Client) MoveWindow(srcPane, dstPane string, before bool) error {
 // MoveWindowToSession moves the window holding srcPane after the last window of
 // session name, creating the session when missing. The moved window is not selected.
 func (c *Client) MoveWindowToSession(srcPane, name string) error {
-	out, err := exec.Command("tmux", "list-windows", "-t", "="+name+":", "-F", "#{window_id}").Output()
+	out, err := exec.Command("tmux", "list-windows", "-t", exactSession(name), "-F", "#{window_id}").Output()
 	if err != nil {
 		return moveWindowToNewSession(srcPane, name)
 	}
@@ -84,12 +84,13 @@ func (c *Client) MoveWindowToSession(srcPane, name string) error {
 // moveWindowToNewSession creates session name and swaps the window holding
 // srcPane in for the shell window tmux starts it with.
 func moveWindowToNewSession(srcPane, name string) error {
-	out, err := exec.Command("tmux", "new-session", "-d", "-s", name, "-P", "-F", "#{window_id}").CombinedOutput()
+	out, err := exec.Command("tmux", "new-session", "-d", "-s", EscapeFormat(name), "-P", "-F", "#{window_id}").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("tmux new-session: %s", strings.TrimSpace(string(out)))
 	}
 	shell := strings.TrimSpace(string(out))
 	if err := runReporting("move-window", "-a", "-s", srcPane, "-t", shell); err != nil {
+		_ = runReporting("kill-window", "-t", shell) // takes the session, which holds nothing else
 		return err
 	}
 	return runReporting("kill-window", "-t", shell)

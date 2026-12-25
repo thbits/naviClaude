@@ -40,8 +40,8 @@ func runSubcommand(args []string) (handled bool, code int) {
 	return false, 0
 }
 
-// runHook handles "hook [harness] [--watch kind pane session pid [title detail subtitle]]":
-// the hook payload on stdin, or the detached watcher a hook spawned. Claude is the default.
+// runHook handles "hook [harness] [--watch kind pane session pid]": the hook payload on
+// stdin, or the detached watcher a hook spawned. Claude is the default.
 func runHook(args []string) int {
 	name := claude.Name
 	if len(args) > 0 && args[0] != "--watch" {
@@ -60,7 +60,7 @@ func runHook(args []string) int {
 	}
 	if len(args) >= 5 && args[0] == "--watch" {
 		pid, _ := strconv.Atoi(args[4])
-		attention.RunWatcher(h, args[1], args[2], args[3], pid, args[5:]...)
+		attention.RunWatcher(h, args[1], args[2], args[3], pid, os.Stdin, args[5:]...)
 		return 0
 	}
 	// Never fail the hook: a broken notifier must not disturb the agent.
@@ -95,7 +95,7 @@ func runHooks(args []string) int {
 			fmt.Fprintln(os.Stderr, "naviclaude: resolve own path:", err)
 			return 1
 		}
-		exe = attention.StableExecutable(own, exec.LookPath)
+		exe = hookfile.StableExecutable(own, exec.LookPath)
 	}
 	cfg, _ := config.Load("")
 	for _, p := range agents.Problems(cfg) {
@@ -213,12 +213,6 @@ func installCommand(name string) string {
 		return "naviclaude hooks install"
 	}
 	return "naviclaude hooks install " + name
-}
-
-// hooksStatus prints Claude's hook state at path; nonzero when hooks are outdated or broken.
-func hooksStatus(path string) int {
-	r, err := hookfile.Claude(path).Check()
-	return printHookStatus(r, err, claude.Name)
 }
 
 // printHookStatus prints one harness's hook state; nonzero when the installed hooks need attention.

@@ -3,6 +3,8 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
 )
 
@@ -106,5 +108,68 @@ func TestAliasStoreMissingFileNoError(t *testing.T) {
 	s := NewAliasStore(path)
 	if err := s.LoadErr(); err != nil {
 		t.Errorf("LoadErr for missing file = %v, want nil", err)
+	}
+}
+
+// Two running instances rename different sessions: each must keep the other's name.
+func TestAliasStoreKeepsNamesSavedByAnotherInstance(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "names.json")
+	a, b := NewAliasStore(path), NewAliasStore(path)
+	if err := a.Set("one", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Set("two", "second"); err != nil {
+		t.Fatal(err)
+	}
+	if all := NewAliasStore(path).All(); all["one"] != "first" || all["two"] != "second" {
+		t.Errorf("on disk = %v, want both names", all)
+	}
+	if b.All()["one"] != "first" {
+		t.Error("a save should also pick up the other instance's names")
+	}
+}
+
+func TestAliasStoreConcurrentInstances(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "names.json")
+	var wg sync.WaitGroup
+	for i := range 20 {
+		s := NewAliasStore(path)
+		wg.Go(func() {
+			if err := s.Set(strconv.Itoa(i), "n"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if all := NewAliasStore(path).All(); len(all) != 20 {
+		t.Errorf("%d names on disk, want 20", len(all))
+	}
+}
+
+func TestAliasStoreSetLeavesCorruptFileAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "names.json")
+	const corrupt = `{"one": "first",`
+	if err := os.WriteFile(path, []byte(corrupt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := NewAliasStore(path)
+	if err := s.Set("two", "second"); err == nil {
+		t.Error("Set over a corrupt file must report it")
+	}
+	if data, _ := os.ReadFile(path); string(data) != corrupt {
+		t.Errorf("file is now %q", data)
+	}
+}
+
+func TestAliasStoreSetOnNullOrEmptyFile(t *testing.T) {
+	for _, content := range []string{"null", ""} {
+		path := filepath.Join(t.TempDir(), "names.json")
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := NewAliasStore(path)
+		if err := s.Set("k", "v"); err != nil || NewAliasStore(path).All()["k"] != "v" {
+			t.Errorf("content %q: Set = %v", content, err)
+		}
 	}
 }
