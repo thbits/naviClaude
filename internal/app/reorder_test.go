@@ -220,7 +220,7 @@ func TestDragClosedHeaderMovesNothing(t *testing.T) {
 	m, _, saved := dragModel(t)
 	m.sessions = append(m.sessions, &session.Session{ID: "c1", DisplayName: "old", Status: session.StatusClosed, LastActivity: time.Now()})
 	m.sidebar.SetSessions(m.sessions)
-	press(m, tea.MouseButtonLeft, xList, viewRow(t, m, ui.ClosedGroupName))
+	press(m, tea.MouseButtonLeft, xList, viewRow(t, m, "Closed"))
 	y := viewRow(t, m, "aa")
 	motion(m, xList, y)
 	releaseRun(m, xList, y)

@@ -11,6 +11,7 @@ import (
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/tmux"
+	"github.com/thbits/naviClaude/internal/ui"
 )
 
 // historyAgentFake is an agent with one live pane and one closed session; a non-nil gate
@@ -232,7 +233,7 @@ func TestClosedSummaryCountsTheSlowAgent(t *testing.T) {
 	send(t, m, historySessionsMsg{harness: "claude", history: old("claude")})
 	m.sidebar.JumpGroup(1)
 	m.afterSelectionChange()
-	if g := m.sidebar.SelectedGroupName(); g != "Closed" {
+	if g := m.sidebar.SelectedGroupName(); g != ui.ClosedGroupName {
 		t.Fatalf("selected group = %q", g)
 	}
 	send(t, m, historySessionsMsg{harness: "codex", history: old("codex")})

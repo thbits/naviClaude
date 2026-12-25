@@ -93,7 +93,7 @@ func TestResolveNewSessionTargetClosedGroupFallsBack(t *testing.T) {
 	})
 	// The Closed group is collapsed by default, so its header is the only row.
 	sb.SetCursor(0)
-	if got := sb.SelectedGroupName(); got != "Closed" {
+	if got := sb.SelectedGroupName(); got != ui.ClosedGroupName {
 		t.Fatalf("precondition: selected group = %q, want Closed", got)
 	}
 

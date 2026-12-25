@@ -20,9 +20,17 @@ import (
 	"github.com/thbits/naviClaude/internal/styles"
 )
 
-// ClosedGroupName is the pseudo-group holding closed sessions; it is not a real
-// tmux session, so callers mapping a group to a tmux target must special-case it.
-const ClosedGroupName = "Closed"
+// ClosedGroupName is the pseudo-group holding closed sessions; it is not a real tmux
+// session, so callers special-case it. No tmux name can hold its NUL byte.
+const ClosedGroupName = "\x00closed"
+
+// groupLabel is the name a group is shown under.
+func groupLabel(name string) string {
+	if name == ClosedGroupName {
+		return "Closed"
+	}
+	return name
+}
 
 // sessionGroup groups sessions by their tmux session name (or ClosedGroupName).
 type sessionGroup struct {
@@ -1234,7 +1242,7 @@ func (m SidebarModel) renderGroupHeader(name string, count, idx int, isCursor, h
 	}
 	countText := m.groupCount(name, count)
 	// Left are the paddings, the arrow and the spaces around the name.
-	name = truncateDisplay(name, max(m.width-5-lipgloss.Width(countText), 1))
+	name = truncateDisplay(groupLabel(name), max(m.width-5-lipgloss.Width(countText), 1))
 
 	if isCursor {
 		content := fmt.Sprintf("%s %s", arrow, name)

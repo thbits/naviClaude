@@ -572,7 +572,7 @@ func (m *PreviewModel) SetGroupSummary(groupName string, sessions []*session.Ses
 
 	var b strings.Builder
 	b.WriteString("\n")
-	b.WriteString("  " + lipgloss.NewStyle().Foreground(styles.ColorBlue).Bold(true).Render(groupName) + "\n")
+	b.WriteString("  " + lipgloss.NewStyle().Foreground(styles.ColorBlue).Bold(true).Render(groupLabel(groupName)) + "\n")
 	b.WriteString("  " + sep + "\n\n")
 
 	// Status breakdown.
