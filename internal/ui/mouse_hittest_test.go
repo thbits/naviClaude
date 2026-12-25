@@ -84,7 +84,7 @@ func TestSidebarHitTest(t *testing.T) {
 
 	// Cross-check the line map against what View actually draws.
 	lines := strings.Split(sb.View(), "\n")
-	for y, text := range map[int]string{1: "alpha", 2: "one", 5: "two", 8: "beta", 9: "three", 12: ClosedGroupName} {
+	for y, text := range map[int]string{1: "alpha", 2: "one", 5: "two", 8: "beta", 9: "three", 12: "Closed"} {
 		if !strings.Contains(lines[y], text) {
 			t.Errorf("rendered line %d = %q, want it to contain %q", y, lines[y], text)
 		}

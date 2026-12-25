@@ -17,7 +17,7 @@ func groupRows(m *SidebarModel) string {
 	var out []string
 	for _, it := range m.flatItems {
 		if it.isGroup {
-			out = append(out, "["+it.groupName+"]")
+			out = append(out, "["+groupLabel(it.groupName)+"]")
 		} else {
 			out = append(out, it.session.ID)
 		}
