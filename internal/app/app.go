@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -404,9 +405,8 @@ func New(version string) Model {
 	m.sidebar.SetSessionSortOrder(cfg.SessionSortOrder)
 	m.sidebar.SetLineNumbers(cfg.LineNumbers)
 	m.lineNumbersOn = cfg.LineNumbers
-	m.sidebar.SetGroupOrder(m.viewState.Get().GroupOrder)
-	m.sidebar.SetPinned(m.viewState.Get().Pinned)
-	m.sidebar.SetPinnedGroups(m.viewState.Get().PinnedGroups)
+	m.viewState.SetPolicy(session.LayoutPolicy{Replace: cfg.MultiInstance == "replace", FirstWins: cfg.MultiInstanceWinner == "first"})
+	m.showLayout(m.viewState.Get())
 
 	if cfg.RestoreSessions {
 		m.liveState = session.NewLiveStateStore("")
@@ -3565,7 +3565,17 @@ func (m Model) persistViewState() {
 	if m.viewState == nil {
 		return
 	}
-	vs := session.ViewState{CollapsedGroups: m.sidebar.ToggledGroups(), GroupOrder: m.sidebar.GroupOrder(), Pinned: m.sidebar.Pinned(), PinnedGroups: m.sidebar.PinnedGroups()}
+	groups := m.sidebar.ToggledGroups()
+	if !m.cfg.RememberGroupState {
+		// The saved groups were never loaded, so their absence is not a change.
+		all := m.viewState.Get().CollapsedGroups
+		if all == nil {
+			all = make(map[string]bool)
+		}
+		maps.Copy(all, groups)
+		groups = all
+	}
+	vs := session.ViewState{CollapsedGroups: groups, GroupOrder: m.sidebar.GroupOrder(), Pinned: m.sidebar.Pinned(), PinnedGroups: m.sidebar.PinnedGroups()}
 	if sel := m.sidebar.SelectedSession(); sel != nil {
 		vs.LastSessionID = sel.Key()
 	}

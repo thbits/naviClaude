@@ -21,6 +21,13 @@ var validSortOrders = map[string]bool{
 	"manual":   true, // set by dragging rows in the session list
 }
 
+// validMultiInstance and validInstanceWinner are the allowed multi_instance and
+// multi_instance_winner values.
+var (
+	validMultiInstance  = map[string]bool{"merge": true, "replace": true}
+	validInstanceWinner = map[string]bool{"latest": true, "first": true}
+)
+
 // defaultDesktop is "system" where Notification Center is always there, else "off".
 func defaultDesktop() string {
 	if runtime.GOOS == "darwin" {
@@ -50,36 +57,38 @@ var validNumbersAutoHide = map[string]bool{"off": true, "move": true, "jump": tr
 
 // Config holds all user-configurable settings for naviClaude.
 type Config struct {
-	Keys               KeyBindings   `yaml:"keys"`
-	SidebarWidth       int           `yaml:"sidebar_width"`
-	RefreshInterval    string        `yaml:"refresh_interval"`
-	ClosedSessionHours float64       `yaml:"closed_session_hours"`
-	PopupWidth         int           `yaml:"popup_width"`
-	PopupHeight        int           `yaml:"popup_height"`
-	ResumeInCurrent    bool          `yaml:"resume_in_current_session"`
-	ProcessNames       []string      `yaml:"process_names"`
-	CollapseAfterHours float64       `yaml:"collapse_after_hours"`   // auto-collapse groups idle longer than this (0 = disabled)
-	ActiveWindowSecs   int           `yaml:"active_window_secs"`     // seconds after last .jsonl write to keep session "active" (default 5)
-	CPUActiveThreshold float64       `yaml:"cpu_active_threshold"`   // process-subtree CPU% above which a session counts as working (default 5)
-	Theme              string        `yaml:"theme"`                  // color theme name (default "tokyo-night")
-	ThemeAuto          bool          `yaml:"theme_auto"`             // follow the OS light/dark appearance (default false)
-	ThemeLight         string        `yaml:"theme_light"`            // theme while the OS is light (default "catppuccin-latte")
-	ThemeDark          string        `yaml:"theme_dark"`             // theme while the OS is dark; empty uses theme
-	ClaudeCommand      string        `yaml:"claude_command"`         // command to start Claude in new sessions (default "claude")
-	DefaultHarness     string        `yaml:"default_harness"`        // agent for new sessions: "claude" (default), "codex" or "pi"
-	Harnesses          Harnesses     `yaml:"harnesses"`              // the agents besides Claude Code
-	WindowName         string        `yaml:"window_name"`            // tmux window name for new/resumed sessions; {project} and {harness} expand (default "{project}")
-	NewSessionDir      string        `yaml:"new_session_dir"`        // working directory for new tmux sessions (default "~")
-	GroupSortOrder     string        `yaml:"group_sort_order"`       // "name" (alphabetical, default), "activity" or "manual" (dragged order)
-	SessionSortOrder   string        `yaml:"session_sort_order"`     // "name" (alphabetical, default), "activity" or "manual" (tmux window order); waiting/done/idle rows are newest-first regardless
-	LineNumbers        string        `yaml:"line_numbers"`           // session numbers: "off" (default), "absolute" or "relative" (sessions from the cursor)
-	NumbersAutoHide    string        `yaml:"line_numbers_auto_hide"` // "off" (default): # toggles and saves; "move" / "jump": # shows numbers until the next move / counted jump, unsaved
-	CheckForUpdates    bool          `yaml:"check_for_updates"`      // check GitHub for a newer release on startup (default true)
-	Editor             string        `yaml:"editor"`                 // editor for opening changed files; empty falls back to $EDITOR, then vi
-	FocusLastSession   bool          `yaml:"focus_last_session"`     // re-select the last focused session on startup (default true)
-	RememberGroupState bool          `yaml:"remember_group_state"`   // restore manually-toggled group open/closed state on startup (default true)
-	RestoreSessions    bool          `yaml:"restore_sessions"`       // resume sessions killed by a tmux restart on the next launch (default true)
-	Notifications      Notifications `yaml:"notifications"`
+	Keys                KeyBindings   `yaml:"keys"`
+	SidebarWidth        int           `yaml:"sidebar_width"`
+	RefreshInterval     string        `yaml:"refresh_interval"`
+	ClosedSessionHours  float64       `yaml:"closed_session_hours"`
+	PopupWidth          int           `yaml:"popup_width"`
+	PopupHeight         int           `yaml:"popup_height"`
+	ResumeInCurrent     bool          `yaml:"resume_in_current_session"`
+	ProcessNames        []string      `yaml:"process_names"`
+	CollapseAfterHours  float64       `yaml:"collapse_after_hours"`   // auto-collapse groups idle longer than this (0 = disabled)
+	ActiveWindowSecs    int           `yaml:"active_window_secs"`     // seconds after last .jsonl write to keep session "active" (default 5)
+	CPUActiveThreshold  float64       `yaml:"cpu_active_threshold"`   // process-subtree CPU% above which a session counts as working (default 5)
+	Theme               string        `yaml:"theme"`                  // color theme name (default "tokyo-night")
+	ThemeAuto           bool          `yaml:"theme_auto"`             // follow the OS light/dark appearance (default false)
+	ThemeLight          string        `yaml:"theme_light"`            // theme while the OS is light (default "catppuccin-latte")
+	ThemeDark           string        `yaml:"theme_dark"`             // theme while the OS is dark; empty uses theme
+	ClaudeCommand       string        `yaml:"claude_command"`         // command to start Claude in new sessions (default "claude")
+	DefaultHarness      string        `yaml:"default_harness"`        // agent for new sessions: "claude" (default), "codex" or "pi"
+	Harnesses           Harnesses     `yaml:"harnesses"`              // the agents besides Claude Code
+	WindowName          string        `yaml:"window_name"`            // tmux window name for new/resumed sessions; {project} and {harness} expand (default "{project}")
+	NewSessionDir       string        `yaml:"new_session_dir"`        // working directory for new tmux sessions (default "~")
+	GroupSortOrder      string        `yaml:"group_sort_order"`       // "name" (alphabetical, default), "activity" or "manual" (dragged order)
+	SessionSortOrder    string        `yaml:"session_sort_order"`     // "name" (alphabetical, default), "activity" or "manual" (tmux window order); waiting/done/idle rows are newest-first regardless
+	LineNumbers         string        `yaml:"line_numbers"`           // session numbers: "off" (default), "absolute" or "relative" (sessions from the cursor)
+	NumbersAutoHide     string        `yaml:"line_numbers_auto_hide"` // "off" (default): # toggles and saves; "move" / "jump": # shows numbers until the next move / counted jump, unsaved
+	CheckForUpdates     bool          `yaml:"check_for_updates"`      // check GitHub for a newer release on startup (default true)
+	Editor              string        `yaml:"editor"`                 // editor for opening changed files; empty falls back to $EDITOR, then vi
+	FocusLastSession    bool          `yaml:"focus_last_session"`     // re-select the last focused session on startup (default true)
+	RememberGroupState  bool          `yaml:"remember_group_state"`   // restore manually-toggled group open/closed state on startup (default true)
+	RestoreSessions     bool          `yaml:"restore_sessions"`       // resume sessions killed by a tmux restart on the next launch (default true)
+	MultiInstance       string        `yaml:"multi_instance"`         // pins, group order and open groups changed in two open naviClaudes: "merge" (default) or "replace" (keep one side whole)
+	MultiInstanceWinner string        `yaml:"multi_instance_winner"`  // whose change stays when they clash: "latest" (default) or "first"
+	Notifications       Notifications `yaml:"notifications"`
 }
 
 // Harnesses configures the agent CLIs besides Claude Code.
@@ -197,15 +206,17 @@ func DefaultConfig() Config {
 			Codex: HarnessSettings{Enabled: "auto", Command: "codex", ProcessNames: []string{"codex"}},
 			Pi:    HarnessSettings{Enabled: "auto", Command: "pi", ProcessNames: []string{"pi"}},
 		},
-		WindowName:         "{project}",
-		GroupSortOrder:     "name",
-		SessionSortOrder:   "name",
-		LineNumbers:        "off",
-		NumbersAutoHide:    "off",
-		CheckForUpdates:    true,
-		FocusLastSession:   true,
-		RememberGroupState: true,
-		RestoreSessions:    true,
+		WindowName:          "{project}",
+		GroupSortOrder:      "name",
+		SessionSortOrder:    "name",
+		LineNumbers:         "off",
+		NumbersAutoHide:     "off",
+		CheckForUpdates:     true,
+		FocusLastSession:    true,
+		RememberGroupState:  true,
+		RestoreSessions:     true,
+		MultiInstance:       "merge",
+		MultiInstanceWinner: "latest",
 		Notifications: Notifications{
 			Enabled:       true,
 			Volume:        1,
@@ -384,6 +395,12 @@ func sanitizeConfig(cfg *Config) {
 	}
 	if !validSortOrders[cfg.SessionSortOrder] {
 		cfg.SessionSortOrder = d.SessionSortOrder
+	}
+	if !validMultiInstance[cfg.MultiInstance] {
+		cfg.MultiInstance = d.MultiInstance
+	}
+	if !validInstanceWinner[cfg.MultiInstanceWinner] {
+		cfg.MultiInstanceWinner = d.MultiInstanceWinner
 	}
 	if !validLineNumbers[cfg.LineNumbers] {
 		cfg.LineNumbers = d.LineNumbers

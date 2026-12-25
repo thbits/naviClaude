@@ -77,6 +77,8 @@ check_for_updates: true
 focus_last_session: true
 remember_group_state: true
 restore_sessions: true
+multi_instance: "merge"
+multi_instance_winner: "latest"
 # editor: "cursor"   # falls back to $EDITOR, then vi
 # new_session_dir: "~/projects"
 ```
@@ -113,6 +115,8 @@ The `notifications:` block is described in [Notifications](notifications.md#cust
 | `focus_last_session` | `true` | On startup, re-focus the session you last had selected; if it no longer exists, the list starts on its first session |
 | `remember_group_state` | `true` | On startup, restore the open/closed state of groups you manually toggled |
 | `restore_sessions` | `true` | After a reboot or tmux restart, resume the sessions that were running, back in their panes (see [Restore after restart](usage.md#restore-after-restart)) |
+| `multi_instance` | `merge` | What happens to pins, the dragged group order and open / closed groups when two naviClaudes are open and both change them: `merge` keeps the changes of both, `replace` keeps one side's version whole. Closing one that changed nothing never overwrites the other |
+| `multi_instance_winner` | `latest` | Whose change stays when the two clash (both dragged the groups or, with `replace`, both changed anything): `latest`, or `first` to keep what was saved first. With `first`, the later naviClaude shows the kept version and says so; make the change again to apply it on top |
 | `editor` | `$EDITOR`, else `vi` | Editor for opening changed files from the changed-files sidebar; may include flags. GUI editors (`cursor`, `code`, `zed`, ...) open in their own window; terminal editors (`vim`, `nvim`, `nano`, ...) take over the TUI and return on exit |
 | `new_session_dir` | `~` | Directory the picker starts in for new tmux sessions created with `N` |
 

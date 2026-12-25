@@ -328,6 +328,26 @@ func TestLoadInvalidSortOrderFallsBack(t *testing.T) {
 	}
 }
 
+func TestLoadMultiInstance(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for body, want := range map[string][2]string{
+		"": {"merge", "latest"},
+		"multi_instance: nope\nmulti_instance_winner: 3\n":        {"merge", "latest"},
+		"multi_instance: replace\nmulti_instance_winner: first\n": {"replace", "first"},
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]string{cfg.MultiInstance, cfg.MultiInstanceWinner}; got != want {
+			t.Errorf("%q loads as %v, want %v", body, got, want)
+		}
+	}
+}
+
 func TestLoadNegativeNumericsFallBack(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")

@@ -187,16 +187,28 @@ func (m Model) writeConfig() error {
 }
 
 // saveGroupOrder saves the group order and pins now, since quitting is not the
-// only way naviClaude ends.
-func (m Model) saveGroupOrder() {
+// only way naviClaude ends, and shows what another instance changed meanwhile.
+func (m *Model) saveGroupOrder() {
 	if m.viewState == nil {
 		return
 	}
-	vs := m.viewState.Get()
-	vs.GroupOrder = m.sidebar.GroupOrder()
-	vs.Pinned = m.sidebar.Pinned()
-	vs.PinnedGroups = m.sidebar.PinnedGroups()
-	_ = m.viewState.Save(vs)
+	saved, yielded, err := m.viewState.SaveLayout(session.ViewState{
+		GroupOrder: m.sidebar.GroupOrder(), Pinned: m.sidebar.Pinned(), PinnedGroups: m.sidebar.PinnedGroups()})
+	if err != nil {
+		return
+	}
+	m.showLayout(saved)
+	m.sidebar.Rebuild()
+	if yielded {
+		m.statusbar.SetNotice("not changed: another naviClaude changed this first")
+	}
+}
+
+// showLayout hands saved pins and group order to the session list.
+func (m *Model) showLayout(vs session.ViewState) {
+	m.sidebar.SetGroupOrder(vs.GroupOrder)
+	m.sidebar.SetPinned(vs.Pinned)
+	m.sidebar.SetPinnedGroups(vs.PinnedGroups)
 }
 
 // toggleGroupPin pins tmux session group to the top of the list, or unpins it.
