@@ -161,3 +161,17 @@ func TestLoadChangedFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadChangedFilesSkipsRejectedEdits(t *testing.T) {
+	edit := func(sec int, id, file string) string {
+		return toolUse(sec, id, "Edit", map[string]any{"file_path": file, "old_string": "a", "new_string": "b"})
+	}
+	rejected := jl(map[string]any{"type": "user", "timestamp": ats(2), "message": map[string]any{"role": "user", "content": []any{
+		map[string]any{"type": "tool_result", "tool_use_id": "e1", "is_error": true, "content": "The user doesn't want to proceed"},
+	}}})
+	path := writeTranscript(t, edit(1, "e1", "/w/no.go"), rejected, edit(3, "e2", "/w/yes.go"), toolResult(4, "e2", false), edit(5, "e3", "/w/asking.go"))
+	files, err := LoadChangedFiles(path)
+	if err != nil || len(files) != 1 || files[0].Path != "/w/yes.go" {
+		t.Errorf("files = %+v, %v, want only /w/yes.go", files, err)
+	}
+}

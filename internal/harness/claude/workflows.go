@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -107,54 +106,47 @@ func updateJournal(path string) *wfJournal {
 	if fi.Size() == j.size {
 		return j
 	}
-	lines, next, ok := appendedLines(path, j.size, fi.Size())
-	if !ok {
-		return j
-	}
-	j.size = next
-	for _, line := range lines {
-		var rec struct {
-			Type    string `json:"type"`
-			AgentID string `json:"agentId"`
-			Label   string `json:"label"`
-			Phase   string `json:"phase"`
-		}
-		if json.Unmarshal(line, &rec) != nil || rec.AgentID == "" {
-			continue
-		}
-		if rec.Type != "started" {
-			// result, failed and any other outcome end the agent.
-			j.ended[rec.AgentID] = true
-			continue
-		}
-		if _, seen := j.started[rec.AgentID]; !seen {
-			j.order = append(j.order, rec.AgentID)
-		}
-		j.started[rec.AgentID] = wfAgent{label: rec.Label, phase: rec.Phase}
-		if rec.Phase != "" {
-			j.phase = rec.Phase
-		}
-	}
+	j.size += scanAppended(path, j.size, fi.Size(), j.addLine)
 	return j
 }
 
-// appendedLines returns the complete lines of path between from and size, and
-// the offset after the last one; a trailing partial line waits for next time.
-func appendedLines(path string, from, size int64) (lines [][]byte, next int64, ok bool) {
+func (j *wfJournal) addLine(line []byte) {
+	var rec struct {
+		Type    string `json:"type"`
+		AgentID string `json:"agentId"`
+		Label   string `json:"label"`
+		Phase   string `json:"phase"`
+	}
+	if json.Unmarshal(line, &rec) != nil || rec.AgentID == "" {
+		return
+	}
+	if rec.Type != "started" {
+		// result, failed and any other outcome end the agent.
+		j.ended[rec.AgentID] = true
+		return
+	}
+	if _, seen := j.started[rec.AgentID]; !seen {
+		j.order = append(j.order, rec.AgentID)
+	}
+	j.started[rec.AgentID] = wfAgent{label: rec.Label, phase: rec.Phase}
+	if rec.Phase != "" {
+		j.phase = rec.Phase
+	}
+}
+
+// scanAppended calls fn for the complete lines of path between from and size and returns the
+// bytes they span; a trailing partial line waits for next time.
+func scanAppended(path string, from, size int64, fn func(line []byte)) int64 {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, from, false
+		return 0
 	}
 	defer f.Close()
-	data := make([]byte, size-from)
-	n, err := f.ReadAt(data, from)
-	if err != nil && err != io.EOF {
-		return nil, from, false
-	}
-	data = data[:n]
-	end := bytes.LastIndexByte(data, '\n')
-	if end < 0 {
-		return nil, from, false
-	}
-	return bytes.Split(data[:end], []byte{'\n'}), from + int64(end+1), true
+	n, _ := scanLines(io.NewSectionReader(f, from, size-from), func(line []byte, complete bool) bool {
+		if complete {
+			fn(line)
+		}
+		return true
+	})
+	return n
 }

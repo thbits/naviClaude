@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"github.com/thbits/naviClaude/internal/session"
@@ -126,27 +125,18 @@ func (s *HistoryScanner) LoadHistoryIndex() (map[string]string, error) {
 	}
 
 	index := make(map[string]string)
-	scanner := bufio.NewScanner(f)
-	// history.jsonl can be large; increase buffer size.
-	buf := make([]byte, 0, 256*1024)
-	scanner.Buffer(buf, maxTranscriptLineBytes)
-
-	for scanner.Scan() {
-		line := scanner.Bytes()
+	_, err = scanLines(f, func(line []byte, _ bool) bool {
 		var entry HistoryEntry
-		if err := json.Unmarshal(line, &entry); err != nil {
-			continue // skip unparseable lines silently
-		}
-		if entry.SessionID == "" {
-			continue
+		if err := json.Unmarshal(line, &entry); err != nil || entry.SessionID == "" {
+			return true // skip unparseable lines silently
 		}
 		// Keep first (earliest) entry per session so Summary = first prompt.
 		if _, exists := index[entry.SessionID]; !exists {
 			index[entry.SessionID] = entry.Display
 		}
-	}
-
-	if err := scanner.Err(); err != nil {
+		return true
+	})
+	if err != nil {
 		return index, err
 	}
 
@@ -290,10 +280,6 @@ type rawMessage struct {
 	Role  string `json:"role"`
 }
 
-// maxTranscriptLineBytes is generous because pasted files and images make big
-// records; readers sharing it agree on which sessions parse.
-const maxTranscriptLineBytes = 4 * 1024 * 1024
-
 // parseSessionFile builds a closed Session from a transcript; nil, nil when it
 // yields no usable records.
 func parseSessionFile(filePath string) (*session.Session, error) {
@@ -319,19 +305,10 @@ func parseSessionFile(filePath string) (*session.Session, error) {
 		aiTitle   string
 	)
 
-	scanner := bufio.NewScanner(f)
-	buf := make([]byte, 0, 64*1024)
-	scanner.Buffer(buf, maxTranscriptLineBytes)
-
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-
+	_, err = scanLines(f, func(line []byte, _ bool) bool {
 		var rec rawRecord
 		if err := json.Unmarshal(line, &rec); err != nil {
-			continue // skip unparseable lines silently
+			return true // skip unparseable lines silently
 		}
 
 		// Parse timestamp.
@@ -372,17 +349,16 @@ func parseSessionFile(filePath string) (*session.Session, error) {
 		// Extract model from assistant records.
 		if !modelSet && rec.Type == "assistant" && len(rec.Message) > 0 {
 			var msg rawMessage
-			if err := json.Unmarshal(rec.Message, &msg); err == nil && msg.Model != "" {
+			if err := json.Unmarshal(rec.Message, &msg); err == nil && msg.Model != "" && msg.Model != syntheticModel {
 				sess.Model = classifyModel(msg.Model)
 				modelSet = true
 			}
 		}
-	}
-	if err := scanner.Err(); err != nil && err != bufio.ErrTooLong {
+		return true
+	})
+	if err != nil {
 		return nil, err
 	}
-	// ErrTooLong is not fatal: metadata from earlier lines still holds, so the
-	// session stays in the picker if a cwd was seen before the huge record.
 
 	// A file that produced no usable records, no session ID, or no CWD
 	// (e.g. empty or metadata-only .jsonl) is skipped.

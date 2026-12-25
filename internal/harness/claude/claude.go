@@ -110,7 +110,7 @@ func (h *Harness) Enrich(s *session.Session) {
 	// the per-PID name.
 	aiTitle := ""
 	if s.ID != "" {
-		s.SessionFile = SessionFilePath(s.ID, s.CWD)
+		s.SessionFile = findTranscript(s.ID, s.CWD)
 		s.Model = h.cachedModel(s.ID, s.CWD)
 		if info, err := os.Stat(s.SessionFile); err == nil {
 			// Last message time (not mtime) so a resumed session shows when its

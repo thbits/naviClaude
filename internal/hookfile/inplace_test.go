@@ -126,6 +126,91 @@ func TestInstallDropsDuplicateAndRetiredHooks(t *testing.T) {
 	}
 }
 
+// Claude may save a permission between naviClaude's read and its write.
+func TestInstallKeepsAnEditMadeMeanwhile(t *testing.T) {
+	spec := testSpec(t)
+	t.Cleanup(func() { readFile = os.ReadFile })
+	for _, before := range []string{`{"a":1}`, ""} {
+		if before == "" {
+			_ = os.Remove(spec.Path)
+		} else {
+			put(t, spec.Path, before, 0o644)
+		}
+		reads := 0
+		readFile = func(path string) ([]byte, error) {
+			data, err := os.ReadFile(path)
+			if reads++; reads == 1 {
+				put(t, spec.Path, `{"theirs":true}`, 0o644)
+			}
+			return data, err
+		}
+		if err := spec.Install("/bin/a"); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := os.ReadFile(spec.Path)
+		if !strings.Contains(string(data), `"theirs": true`) || len(commands(t, spec.Path, "Stop")) != 1 {
+			t.Errorf("from %q: file = %s", before, data)
+		}
+	}
+
+	// A file that never settles is an error, not a lost edit.
+	n := 0
+	readFile = func(path string) ([]byte, error) {
+		data, err := os.ReadFile(path)
+		n++
+		put(t, spec.Path, fmt.Sprintf(`{"n":%d}`, n), 0o644)
+		return data, err
+	}
+	if err := spec.Install("/bin/b"); err == nil {
+		t.Error("want an error")
+	}
+	if data, _ := os.ReadFile(spec.Path); string(data) != fmt.Sprintf(`{"n":%d}`, n) {
+		t.Errorf("file = %s", data)
+	}
+	if entries, _ := filepath.Glob(filepath.Join(filepath.Dir(spec.Path), ".*.tmp")); len(entries) != 0 {
+		t.Errorf("temporary files left behind: %v", entries)
+	}
+}
+
+func TestInstallRefusesTrailingData(t *testing.T) {
+	spec := testSpec(t)
+	for _, content := range []string{`{"a":1} garbage {"b":2}`, `{"a":1}}`, `{"a":1}{}`, `{"a":1`} {
+		put(t, spec.Path, content, 0o644)
+		if err := spec.Install("/bin/a"); err == nil {
+			t.Errorf("%q: want an error", content)
+		}
+		if got, _ := os.ReadFile(spec.Path); string(got) != content {
+			t.Errorf("%q became %q", content, got)
+		}
+	}
+}
+
+func TestBlankFileAndNullHooksCountAsNoHooks(t *testing.T) {
+	for _, content := range []string{"", " \n", `{"hooks":null}`, `{"hooks": null, "a": 1}`} {
+		spec := testSpec(t)
+		put(t, spec.Path, content, 0o644)
+		if r, err := spec.Check(); err != nil || r.State != NotInstalled {
+			t.Errorf("%q: Check = %+v, %v", content, r, err)
+		}
+		if events, _, err := spec.Installed(); err != nil || len(events) != 0 {
+			t.Errorf("%q: Installed = %v, %v", content, events, err)
+		}
+		if err := spec.Uninstall(); err != nil {
+			t.Errorf("%q: Uninstall: %v", content, err)
+		}
+		if got, _ := os.ReadFile(spec.Path); string(got) != content {
+			t.Errorf("%q: uninstall wrote %q", content, got)
+		}
+		if err := spec.Install("/bin/a"); err != nil {
+			t.Errorf("%q: Install: %v", content, err)
+			continue
+		}
+		if got := commands(t, spec.Path, "Stop"); len(got) != 1 {
+			t.Errorf("%q: Stop = %q", content, got)
+		}
+	}
+}
+
 func TestBackupOfPrivateFileIsPrivate(t *testing.T) {
 	spec := testSpec(t)
 	if err := os.MkdirAll(StateDir(), 0o755); err != nil {

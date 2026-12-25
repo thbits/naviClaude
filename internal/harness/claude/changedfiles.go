@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bufio"
 	"encoding/json"
 	"github.com/thbits/naviClaude/internal/session"
 	"os"
@@ -19,8 +18,19 @@ var editToolNames = map[string]bool{
 // changedFilesBlock keeps Input raw so it is decoded only for edit tools.
 type changedFilesBlock struct {
 	Type  string          `json:"type"`
+	ID    string          `json:"id"`
 	Name  string          `json:"name"`
 	Input json.RawMessage `json:"input"`
+
+	// tool_result blocks
+	ToolUseID string `json:"tool_use_id"`
+	IsError   bool   `json:"is_error"`
+}
+
+// pendingEdit is an edit whose result is not in the transcript yet.
+type pendingEdit struct {
+	path           string
+	added, removed int
 }
 
 // changedFilesInput covers all four edit tools: Edit/MultiEdit use old/new_string
@@ -65,39 +75,39 @@ func LoadChangedFiles(filePath string) ([]session.ChangedFile, error) {
 		files = append(files, session.ChangedFile{Path: path, Added: added, Removed: removed, Estimated: true})
 	}
 
-	scanner := bufio.NewScanner(f)
-	buf := make([]byte, 0, 64*1024)
-	scanner.Buffer(buf, 4*1024*1024)
-
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-
+	// By tool_use id: only a result tells an edit that was made from a rejected or failed one.
+	pending := make(map[string]pendingEdit)
+	_, err = scanLines(f, func(line []byte, _ bool) bool {
 		var rec metricsRecord
 		if err := json.Unmarshal(line, &rec); err != nil {
-			continue
+			return true
 		}
-		// Only assistant records issue tool calls; skip meta/sidechain records
-		// so subagent edits don't pollute the selected session's list.
-		if rec.Type != "assistant" || rec.IsMeta || rec.IsSidechain {
-			continue
+		// Skip meta/sidechain records so subagent edits don't pollute the selected
+		// session's list.
+		if (rec.Type != "assistant" && rec.Type != "user") || rec.IsMeta || rec.IsSidechain {
+			return true
 		}
 
 		var wrapper struct {
 			Content json.RawMessage `json:"content"`
 		}
 		if err := json.Unmarshal(rec.Message, &wrapper); err != nil {
-			continue
+			return true
 		}
 
 		var blocks []changedFilesBlock
 		if err := json.Unmarshal(wrapper.Content, &blocks); err != nil {
-			continue
+			return true
 		}
 
 		for _, b := range blocks {
+			if b.Type == "tool_result" {
+				if e, ok := pending[b.ToolUseID]; ok && !b.IsError {
+					accumulate(e.path, e.added, e.removed)
+				}
+				delete(pending, b.ToolUseID)
+				continue
+			}
 			if b.Type != "tool_use" || !editToolNames[b.Name] {
 				continue
 			}
@@ -106,29 +116,34 @@ func LoadChangedFiles(filePath string) ([]session.ChangedFile, error) {
 				continue
 			}
 
+			var e pendingEdit
 			switch b.Name {
 			case "Edit":
-				added, removed := lineDiff(in.OldString, in.NewString)
-				accumulate(in.FilePath, added, removed)
+				e.path = in.FilePath
+				e.added, e.removed = lineDiff(in.OldString, in.NewString)
 			case "MultiEdit":
-				var added, removed int
-				for _, e := range in.Edits {
-					a, r := lineDiff(e.OldString, e.NewString)
-					added += a
-					removed += r
+				e.path = in.FilePath
+				for _, part := range in.Edits {
+					a, r := lineDiff(part.OldString, part.NewString)
+					e.added += a
+					e.removed += r
 				}
-				accumulate(in.FilePath, added, removed)
 			case "Write":
 				// A Write creates or overwrites the file; the prior contents
 				// are not in the transcript, so only additions are known.
-				accumulate(in.FilePath, countLines(in.Content), 0)
+				e.path, e.added = in.FilePath, countLines(in.Content)
 			case "NotebookEdit":
-				accumulate(in.NotebookPath, countLines(in.NewSource), 0)
+				e.path, e.added = in.NotebookPath, countLines(in.NewSource)
 			}
+			if b.ID == "" {
+				accumulate(e.path, e.added, e.removed) // no result can name it
+				continue
+			}
+			pending[b.ID] = e
 		}
-	}
-
-	if err := scanner.Err(); err != nil {
+		return true
+	})
+	if err != nil {
 		return files, err
 	}
 	return files, nil

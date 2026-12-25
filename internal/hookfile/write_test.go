@@ -1,6 +1,7 @@
 package hookfile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -51,23 +52,23 @@ func TestWriteFileFailureKeepsTheOldFile(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("root ignores file modes")
 	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config")
+	path := filepath.Join(t.TempDir(), "config")
 	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// No new file fits in the directory, as on a full disk; writing in place would still truncate.
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
+	// On a full disk writing in place would still truncate the file.
+	create := createTemp
+	createTemp = func(name string, _ os.FileMode) (*os.File, error) {
+		return nil, &os.PathError{Op: "open", Path: name, Err: syscall.ENOSPC}
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	if err := WriteFile(path, []byte("new"), 0o600); err == nil {
-		t.Error("want an error")
+	t.Cleanup(func() { createTemp = create })
+	if err := WriteFile(path, []byte("new"), 0o600); !errors.Is(err, syscall.ENOSPC) {
+		t.Errorf("err = %v, want ENOSPC", err)
 	}
 	if data, _ := os.ReadFile(path); string(data) != "old" {
 		t.Errorf("file = %q, want the old content", data)
 	}
-	_ = os.Chmod(dir, 0o755)
+	createTemp = create
 
 	// A rename could replace a read-only file, but its owner did not want it written.
 	if err := os.Chmod(path, 0o400); err != nil {
@@ -75,6 +76,31 @@ func TestWriteFileFailureKeepsTheOldFile(t *testing.T) {
 	}
 	if err := WriteFile(path, []byte("new"), 0o600); !os.IsPermission(err) {
 		t.Errorf("read-only file: err = %v", err)
+	}
+}
+
+// A writable file in a directory that takes no new files can only be written in place.
+func TestWriteFileInAReadOnlyDirectory(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root ignores file modes")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("old content"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	if err := WriteFile(path, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "new" {
+		t.Errorf("file = %q", data)
+	}
+	if err := WriteFile(filepath.Join(dir, "absent.json"), []byte("new"), 0o644); !os.IsPermission(err) {
+		t.Errorf("new file: err = %v, want the permission error", err)
 	}
 }
 

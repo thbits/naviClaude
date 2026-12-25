@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/thbits/naviClaude/internal/session"
 )
 
 func writeLiveMeta(t *testing.T, home string, pid int, sessionID, tmux string) {
@@ -92,5 +94,36 @@ func TestLookupProc(t *testing.T) {
 	}
 	if got := lookupProc(deadPID); got != (procInfo{}) {
 		t.Errorf("lookupProc(dead) = %+v, want zero", got)
+	}
+}
+
+// Claude may be rewriting its status file while it is read.
+func TestHalfWrittenMetadataKeepsTheLastGoodOne(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	h := New(Options{})
+	pid := os.Getpid()
+	writeLiveMeta(t, home, pid, "mine", "work:@1.%1")
+	writeCwdTranscript(t, home, "/w", "neighbor", time.Now().Add(time.Second))
+	enrich := func() string {
+		s := &session.Session{PID: pid, CWD: "/w", TmuxPaneID: "%1"}
+		h.Enrich(s)
+		return s.ID
+	}
+	if got := enrich(); got != "mine" {
+		t.Fatalf("ID = %q", got)
+	}
+	file := filepath.Join(home, ".claude", "sessions", strconv.Itoa(pid)+".json")
+	if err := os.WriteFile(file, []byte(`{"pid":1,"sess`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := enrich(); got != "mine" {
+		t.Errorf("ID = %q while the file is half written, want mine", got)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if got := enrich(); got == "mine" {
+		t.Error("a removed file must not be remembered")
 	}
 }

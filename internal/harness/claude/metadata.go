@@ -1,7 +1,6 @@
 package claude
 
 import (
-	"bufio"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -18,7 +17,7 @@ import (
 
 // sessionFileModTime returns the modification time of a session's .jsonl file.
 func sessionFileModTime(sessionID, cwd string) time.Time {
-	path := SessionFilePath(sessionID, cwd)
+	path := findTranscript(sessionID, cwd)
 	if path == "" {
 		return time.Time{}
 	}
@@ -61,11 +60,11 @@ func extractSessionIDFallback(pid int, cwd, paneID string) string {
 
 // liveSessionMetadata returns the metadata files of Claude processes still running.
 func liveSessionMetadata() []sessionMetadata {
-	home, err := os.UserHomeDir()
+	base, err := claudeHomeDir()
 	if err != nil {
 		return nil
 	}
-	dir := filepath.Join(home, ".claude", "sessions")
+	dir := filepath.Join(base, "sessions")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -80,11 +79,7 @@ func liveSessionMetadata() []sessionMetadata {
 		if err != nil || !processAlive(pid) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		if err != nil {
-			continue
-		}
-		live = append(live, parseSessionMetadata(data))
+		live = append(live, readMetadataFile(filepath.Join(dir, e.Name())))
 	}
 	return live
 }
@@ -202,16 +197,33 @@ func HeadlessSession(sessionID string) bool {
 
 // readSessionMetadata reads the full metadata from ~/.claude/sessions/{pid}.json.
 func readSessionMetadata(pid int) sessionMetadata {
-	home, err := os.UserHomeDir()
+	base, err := claudeHomeDir()
 	if err != nil {
 		return sessionMetadata{}
 	}
-	path := filepath.Join(home, ".claude", "sessions", strconv.Itoa(pid)+".json")
+	return readMetadataFile(filepath.Join(base, "sessions", strconv.Itoa(pid)+".json"))
+}
+
+// lastMetadata holds the last metadata read from each file.
+var lastMetadata sync.Map
+
+// readMetadataFile reads one metadata file. One caught half written gives what it last said,
+// since without an ID the session would be taken for another one.
+func readMetadataFile(path string) sessionMetadata {
 	data, err := os.ReadFile(path)
 	if err != nil {
+		lastMetadata.Delete(path)
 		return sessionMetadata{}
 	}
-	return parseSessionMetadata(data)
+	meta := parseSessionMetadata(data)
+	if meta == (sessionMetadata{}) {
+		if last, ok := lastMetadata.Load(path); ok {
+			return last.(sessionMetadata)
+		}
+		return meta
+	}
+	lastMetadata.Store(path, meta)
+	return meta
 }
 
 // parseSessionMetadata unmarshals session-metadata JSON; malformed input yields the zero struct.
@@ -294,13 +306,13 @@ func parseResumeFlag(cmdLine string) string {
 // findLatestSessionFile returns the ID of cwd's newest transcript, ignoring ones
 // modified before notBefore or listed in skip.
 func findLatestSessionFile(cwd string, notBefore time.Time, skip map[string]bool) string {
-	home, err := os.UserHomeDir()
+	base, err := claudeHomeDir()
 	if err != nil {
 		return ""
 	}
 
 	slug := cwdSlug(cwd)
-	projectDir := filepath.Join(home, ".claude", "projects", slug)
+	projectDir := filepath.Join(base, "projects", slug)
 
 	entries, err := os.ReadDir(projectDir)
 	if err != nil {
@@ -345,7 +357,7 @@ func findLatestSessionFile(cwd string, notBefore time.Time, skip map[string]bool
 // extractModelFromSessionFile reads the model from the transcript's first
 // assistant messages, so live sessions show it before they close.
 func extractModelFromSessionFile(sessionID, cwd string) string {
-	filePath := SessionFilePath(sessionID, cwd)
+	filePath := findTranscript(sessionID, cwd)
 	if filePath == "" {
 		return ""
 	}
@@ -356,40 +368,21 @@ func extractModelFromSessionFile(sessionID, cwd string) string {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	buf := make([]byte, 0, 64*1024)
-	scanner.Buffer(buf, 2*1024*1024)
-
 	// Only scan the first 50 lines to keep it fast.
-	lineCount := 0
-	for scanner.Scan() {
-		lineCount++
-		if lineCount > 50 {
-			break
-		}
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
-		}
-
+	lines, model := 0, ""
+	_, _ = scanLines(f, func(line []byte, _ bool) bool {
+		lines++
 		var rec struct {
 			Type    string          `json:"type"`
 			Message json.RawMessage `json:"message"`
 		}
-		if err := json.Unmarshal(line, &rec); err != nil {
-			continue
+		if json.Unmarshal(line, &rec) == nil && rec.Type == "assistant" {
+			var msg rawMessage
+			if json.Unmarshal(rec.Message, &msg) == nil && msg.Model != "" && msg.Model != syntheticModel {
+				model = classifyModel(msg.Model)
+			}
 		}
-		if rec.Type != "assistant" || len(rec.Message) == 0 {
-			continue
-		}
-
-		var msg struct {
-			Model string `json:"model"`
-		}
-		if err := json.Unmarshal(rec.Message, &msg); err != nil || msg.Model == "" {
-			continue
-		}
-		return classifyModel(msg.Model)
-	}
-	return ""
+		return model == "" && lines < 50
+	})
+	return model
 }

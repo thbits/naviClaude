@@ -148,14 +148,7 @@ func updateShellLedger(path string, since time.Time) *shellLedger {
 		return l
 	}
 
-	lines, next, ok := appendedLines(path, l.size, fi.Size())
-	if !ok {
-		return l
-	}
-	l.size = next
-	for _, line := range lines {
-		l.addLine(line)
-	}
+	l.size += scanAppended(path, l.size, fi.Size(), l.addLine)
 	return l
 }
 
@@ -175,6 +168,13 @@ func (l *shellLedger) addLine(line []byte) {
 	// An earlier run's toggle died with its process; a still-on mode is re-announced.
 	currentRun := l.since.IsZero() || ts.IsZero() || !ts.Before(l.since)
 	switch rec.Type {
+	case "queue-operation":
+		// A task stopped by hand is only queued here until the next prompt delivers it.
+		var text string
+		if json.Unmarshal(rec.Content, &text) == nil {
+			l.notified(text)
+		}
+
 	case "attachment":
 		var text string
 		a := rec.Attachment

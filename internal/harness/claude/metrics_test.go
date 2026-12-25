@@ -478,7 +478,7 @@ func TestLoadMetricsContextLimitFromTranscript(t *testing.T) {
 			},
 			family:     "haiku",
 			wantLimit:  1_000_000,
-			wantTokens: 0,
+			wantTokens: 1_000,
 			wantModel:  "claude-haiku-5-5",
 		},
 		{
@@ -531,5 +531,33 @@ func writeJSONL(t *testing.T, filePath string, records []map[string]interface{})
 	}
 	if err := os.WriteFile(filePath, content, 0o644); err != nil {
 		t.Fatalf("write JSONL: %v", err)
+	}
+}
+
+// An API error is logged as an assistant record of a made-up model, with no usage.
+func TestSyntheticRecordsAreNoModelAndNoUsage(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	synthetic := func(sec int) string {
+		return jl(map[string]any{"type": "assistant", "timestamp": ats(sec), "cwd": "/w", "message": map[string]any{
+			"model": syntheticModel, "content": []any{map[string]any{"type": "text", "text": "API Error"}},
+			"usage": map[string]any{"input_tokens": 0, "output_tokens": 0},
+		}})
+	}
+	path := SessionFilePath("s", "/w")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(synthetic(0)+"\n"+assistantText(1, "hi")+"\n"+synthetic(2)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := LoadMetrics(path, ""); err != nil || m.TokensUsed != 62000 || m.ModelID != "claude-opus-5-5" {
+		t.Errorf("metrics = %+v, %v", m, err)
+	}
+	if got := extractModelFromSessionFile("s", "/w"); got != "opus" {
+		t.Errorf("live model = %q, want opus", got)
+	}
+	if s, err := parseSessionFile(path); err != nil || s.Model != "opus" {
+		t.Errorf("closed session = %+v, %v", s, err)
 	}
 }
