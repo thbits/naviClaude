@@ -78,6 +78,13 @@ func doneBlock(task, id, summary string) string {
 	return "<task-notification>\n<task-id>" + task + "</task-id>\n<tool-use-id>" + id + "</tool-use-id>\n<status>completed</status>\n<summary>" + summary + "</summary>\n</task-notification>"
 }
 
+// killedByUser is how a task the user stops from the task list is recorded: the
+// queued_command copy only follows with the next prompt, if ever.
+func killedByUser(sec int, task, id string) string {
+	return jl(map[string]any{"type": "queue-operation", "operation": "enqueue", "timestamp": ats(sec),
+		"content": "<task-notification>\n<task-id>" + task + "</task-id>\n<tool-use-id>" + id + "</tool-use-id>\n<status>killed</status>\n<summary>Task \"x\" was stopped by the user</summary>\n</task-notification>"})
+}
+
 func bgShellResult(sec int, id, task string) string {
 	return jl(map[string]any{"type": "user", "timestamp": ats(sec), "toolUseResult": map[string]any{"backgroundTaskId": task},
 		"message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "tool_use_id": id, "content": "ok"}}}})
@@ -88,6 +95,9 @@ func shellNotification(sec int, id string) string {
 }
 
 func TestLoadActivityShells(t *testing.T) {
+	agent := func(sec int, id string) string {
+		return toolUse(sec, id, "Agent", map[string]any{"description": "dig", "run_in_background": true})
+	}
 	bash := func(sec int, id string) string {
 		return toolUse(sec, id, "Bash", map[string]any{"command": "make watch", "run_in_background": true})
 	}
@@ -100,8 +110,27 @@ func TestLoadActivityShells(t *testing.T) {
 			bash(2, "s2"), bgShellResult(2, "s2", "b2"), assistantText(3, "ok"), turnEnd(4, 0)}, 2, 0},
 		{"notification clears a shell", []string{prompt(0, "go"), bash(1, "s1"), bgShellResult(1, "s1", "b1"),
 			assistantText(3, "ok"), turnEnd(4, 0), shellNotification(9, "s1")}, 0, 0},
+		{"stopping a shell by hand clears it at once", []string{prompt(0, "go"), bash(1, "s1"), bgShellResult(1, "s1", "b1"),
+			bash(2, "s2"), bgShellResult(2, "s2", "b2"), assistantText(3, "ok"), turnEnd(4, 0), killedByUser(9, "b1", "s1")}, 1, 0},
+		{"a queued prompt clears nothing", []string{prompt(0, "go"), bash(1, "s1"), bgShellResult(1, "s1", "b1"),
+			jl(map[string]any{"type": "queue-operation", "operation": "enqueue", "timestamp": ats(2), "content": "stop b1"})}, 1, 0},
 		{"TaskStop clears a shell", []string{prompt(0, "go"), bash(1, "s1"), bgShellResult(1, "s1", "b1"),
 			toolUse(2, "k1", "TaskStop", map[string]any{"task_id": "b1"})}, 0, 0},
+		{"batched completions clear their agents", []string{prompt(0, "go"), agent(1, "a1"), toolResult(1, "a1", true),
+			agent(2, "a2"), toolResult(2, "a2", true), assistantText(3, "ok"), turnEnd(4, 2),
+			batched(9, doneBlock("x1", "a1", "Agent \"one\" completed"), doneBlock("x2", "a2", "Agent \"two\" completed"))}, 0, 0},
+		{"an agent gone without a notice ends with the turn that reports none", []string{prompt(0, "go"), agent(1, "a1"), toolResult(1, "a1", true),
+			assistantText(2, "ok"), turnEnd(3, 1), prompt(9, "next"), assistantText(10, "ok"), turnEnd(11, 0)}, 0, 0},
+		{"a notice landing after the turn end that counted it leaves the other agent", []string{prompt(0, "go"), agent(1, "a1"), toolResult(1, "a1", true),
+			agent(2, "a2"), toolResult(2, "a2", true), assistantText(3, "ok"), turnEnd(4, 1), killedByUser(4, "x1", "a1")}, 0, 1},
+		{"both notices after such a turn end leave none", []string{prompt(0, "go"), agent(1, "a1"), toolResult(1, "a1", true),
+			agent(2, "a2"), toolResult(2, "a2", true), assistantText(3, "ok"), turnEnd(4, 1), killedByUser(4, "x1", "a1"), killedByUser(9, "x2", "a2")}, 0, 0},
+		{"stopping an agent by hand clears it at once", []string{prompt(0, "go"), agent(1, "a1"), toolResult(1, "a1", true),
+			assistantText(3, "ok"), turnEnd(4, 1), killedByUser(9, "x1", "a1")}, 0, 0},
+		{"a queued notice counts once when it is delivered too", []string{prompt(0, "go"), assistantText(3, "ok"), turnEnd(4, 2),
+			killedByUser(9, "x1", "a1"), queuedNotification(10, "a1")}, 0, 1},
+		{"stopping a shell by hand keeps the agent", []string{prompt(0, "go"), agent(1, "a1"), toolResult(1, "a1", true),
+			bash(2, "s1"), bgShellResult(2, "s1", "b1"), assistantText(3, "ok"), turnEnd(4, 1), killedByUser(9, "b1", "s1")}, 0, 1},
 		{"shell notification leaves the agent floor alone", []string{prompt(0, "go"), assistantText(1, "ok"), turnEnd(2, 1),
 			shellNotification(5, "gone")}, 0, 1},
 	}
@@ -677,5 +706,24 @@ func TestLoadActivityUltracodeBeyondTail(t *testing.T) {
 	f.Close()
 	if got, _ := LoadActivity(path); got.Ultracode {
 		t.Error("still on after it was turned off")
+	}
+}
+
+// A turn that began before the window is still running until its end is seen.
+func TestLoadActivityLongTurnIsNotEnded(t *testing.T) {
+	lines := []string{prompt(0, "start")}
+	pad := strings.Repeat("y", 10<<10)
+	for i := range 2 * activityTailMaxBytes / len(pad) {
+		id := "r" + ats(i)
+		lines = append(lines, toolUse(i+1, id, "Read", map[string]any{"file_path": "/f.go", "pad": pad}), toolResult(i+1, id, false))
+	}
+	if got, err := LoadActivity(writeTranscript(t, lines...)); err != nil || got.TurnEnded {
+		t.Errorf("between two tools: %+v, %v, want the turn open", got, err)
+	}
+	if got, err := LoadActivity(writeTranscript(t, append(lines, turnEnd(9000, 0))...)); err != nil || !got.TurnEnded {
+		t.Errorf("after turn_duration: %+v, %v, want the turn ended", got, err)
+	}
+	if got, err := loadActivity(writeTranscript(t, lines...), actBase.Add(24*time.Hour)); err != nil || !got.TurnEnded {
+		t.Errorf("turn of an earlier run: %+v, %v, want it ended", got, err)
 	}
 }

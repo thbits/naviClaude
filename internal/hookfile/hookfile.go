@@ -5,7 +5,9 @@ package hookfile
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,10 +34,22 @@ type Spec struct {
 	BackupName string  // file name in the state dir that receives the previous file
 }
 
+// ClaudeDir is Claude Code's state directory: $CLAUDE_CONFIG_DIR, else ~/.claude.
+func ClaudeDir() (string, error) {
+	if dir := os.Getenv("CLAUDE_CONFIG_DIR"); dir != "" {
+		return dir, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".claude"), nil
+}
+
 // ClaudeSettingsPath is Claude Code's user-level settings file.
 func ClaudeSettingsPath() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".claude", "settings.json")
+	dir, _ := ClaudeDir()
+	return filepath.Join(dir, "settings.json")
 }
 
 // ClaudeVersion is the stamp of the Claude hook command; `hooks status` flags older installs.
@@ -115,7 +129,7 @@ func (s Spec) Installed() (events []string, command string, err error) {
 			} `json:"hooks"`
 		} `json:"hooks"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(orEmpty(data), &doc); err != nil {
 		return nil, "", err
 	}
 	for _, h := range s.Events {
@@ -225,22 +239,46 @@ func joinArray(items []json.RawMessage) json.RawMessage {
 	return json.RawMessage("[" + string(bytes.Join(parts, []byte(","))) + "]")
 }
 
-// edit gives every event the group in want, none when it is absent, and writes the
-// file back only if a group changed.
+// orEmpty reads a blank file as {}, like a missing one.
+func orEmpty(data []byte) []byte {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return []byte("{}")
+	}
+	return data
+}
+
+// errChanged reports that the agent saved its settings during an edit.
+var errChanged = errors.New("file changed during the edit")
+
+// readFile is os.ReadFile; tests change the file between two reads.
+var readFile = os.ReadFile
+
+// edit applies want to the settings file, starting over when the agent saved it meanwhile.
 func (s Spec) edit(want map[string]*ownGroup) error {
+	var err error
+	for range 5 {
+		if err = s.editOnce(want); !errors.Is(err, errChanged) {
+			return err
+		}
+	}
+	return fmt.Errorf("%s: %w", s.Path, err)
+}
+
+// editOnce gives every event the group in want, none when it is absent, and writes the
+// file back only if a group changed.
+func (s Spec) editOnce(want map[string]*ownGroup) error {
 	path := s.Path
-	data, err := os.ReadFile(path)
-	if os.IsNotExist(err) {
-		data = []byte("{}")
-	} else if err != nil {
+	data, err := readFile(path)
+	missing := os.IsNotExist(err)
+	if err != nil && !missing {
 		return err
 	}
-	root, err := parseObject(data)
+	root, err := parseObject(orEmpty(data))
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	hooks := &object{}
-	if raw, ok := root.get("hooks"); ok {
+	if raw, ok := root.get("hooks"); ok && string(raw) != "null" {
 		if hooks, err = parseObject(raw); err != nil {
 			return fmt.Errorf("%s: hooks: %w", path, err)
 		}
@@ -293,10 +331,16 @@ func (s Spec) edit(want map[string]*ownGroup) error {
 	if bytes.Equal(buf.Bytes(), data) {
 		return nil
 	}
-	if err := Backup(s.BackupName, data); err != nil {
+	if err := Backup(s.BackupName, orEmpty(data)); err != nil {
 		return fmt.Errorf("backup settings: %w", err)
 	}
-	return WriteFile(path, buf.Bytes(), 0o644)
+	return writeFile(path, buf.Bytes(), 0o644, func() error {
+		now, err := readFile(path)
+		if os.IsNotExist(err) != missing || !bytes.Equal(now, data) {
+			return errChanged
+		}
+		return nil
+	})
 }
 
 // StateDir is naviClaude's directory under the user cache dir.
@@ -343,7 +387,7 @@ func (s Spec) Check() (Report, error) {
 	var doc struct {
 		Hooks map[string]json.RawMessage `json:"hooks"`
 	}
-	if err := json.Unmarshal(data, &doc); err != nil {
+	if err := json.Unmarshal(orEmpty(data), &doc); err != nil {
 		return r, fmt.Errorf("%s: %w", s.Path, err)
 	}
 	type group struct {
@@ -516,6 +560,12 @@ func parseObject(data []byte) (*object, error) {
 			return nil, err
 		}
 		o.set(key, raw)
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fmt.Errorf("unexpected data after the JSON object")
 	}
 	return o, nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -140,11 +141,13 @@ func readActivityTail(path string, n int64) (data []byte, truncated bool, err er
 type activityRecord struct {
 	Type          string          `json:"type"`
 	Subtype       string          `json:"subtype"`
+	Operation     string          `json:"operation"` // queue-operation records: "enqueue", "dequeue", ...
 	Timestamp     string          `json:"timestamp"`
 	IsMeta        bool            `json:"isMeta"`
 	IsSidechain   bool            `json:"isSidechain"`
 	Message       json.RawMessage `json:"message"`
 	ToolUseResult json.RawMessage `json:"toolUseResult"`
+	Content       json.RawMessage `json:"content"` // queue-operation records: the queued text
 	Attachment    *struct {
 		Type   string          `json:"type"`
 		Prompt json.RawMessage `json:"prompt"`
@@ -185,6 +188,13 @@ func notificationBlocks(text string) []string {
 	return strings.Split(text, "<task-notification>")[1:]
 }
 
+// isNotification reports a message Claude Code sent itself about finished tasks; one that
+// reports several opens with a preamble.
+func isNotification(text string) bool {
+	text = strings.TrimSpace(text)
+	return strings.HasPrefix(text, "<task-notification>") || strings.HasPrefix(text, "[SYSTEM NOTIFICATION")
+}
+
 // parseActivity derives the main thread's current activity from transcript lines
 // in file order. Tools and agents recorded before since are dropped; shells
 // and monitors are counted separately by countBackground.
@@ -193,23 +203,27 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 	var (
 		pending   []pendingTool
 		async     = map[string]bool{} // background agents awaiting a completion notification
+		queued    = map[string]int{}  // notifications counted when queued, by tool_use id
 		turnOpen  bool
+		sawEnd    bool // a turn's end was in the data
 		answered  bool // an assistant record followed the turn's start
 		earliest  time.Time
 		tokensAt  time.Time
 		modelAt   time.Time
-		bgFloor   int  // pendingBackgroundAgentCount at the latest turn end
-		bgDoneAft int  // completion notifications since that turn end
-		priorRun  bool // records from before since are being tracked
+		bgFloor   int                 // pendingBackgroundAgentCount at the latest turn end
+		bgDoneAft int                 // completion notifications since that turn end
+		unnoticed int                 // agents that turn end left out of its count before their notification
+		settled   = map[string]bool{} // the agents those could be
+		priorRun  bool                // records from before since are being tracked
 	)
 	// An earlier run's tools and agents died with its process (e.g. a
 	// resumed session), so they are dropped once its records end.
 	dropPriorRun := func() {
 		if priorRun {
-			turnOpen = false
+			turnOpen, sawEnd = false, true
 			pending = nil
 			clear(async)
-			bgFloor, bgDoneAft = 0, 0
+			bgFloor, bgDoneAft, unnoticed = 0, 0, 0
 			priorRun = false
 		}
 	}
@@ -220,15 +234,27 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 		sawTurn = true
 		pending = nil // tools from an abandoned turn never get results
 	}
-	taskNotified := func(text string) {
+	taskNotified := func(text string, delivered bool) {
 		for _, b := range notificationBlocks(text) {
+			known := false
 			if m := notificationToolUseID.FindStringSubmatch(b); m != nil {
+				known = settled[m[1]]
 				delete(async, m[1])
+				if !delivered {
+					queued[m[1]]++
+				} else if queued[m[1]] > 0 {
+					queued[m[1]]--
+					continue
+				}
 			}
 			// Shell, monitor and workflow notifications leave the agent floor alone.
 			if !strings.Contains(b, "<summary>Background command") && !strings.Contains(b, "<summary>Monitor") &&
 				!strings.Contains(b, "<summary>Dynamic workflow") {
-				bgDoneAft++
+				if known && unnoticed > 0 {
+					unnoticed-- // the turn end's count already left it out
+				} else {
+					bgDoneAft++
+				}
 			}
 		}
 	}
@@ -241,7 +267,9 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 		if json.Unmarshal(line, &rec) != nil || rec.IsSidechain {
 			continue
 		}
-		if rec.Type != "user" && rec.Type != "assistant" && rec.Type != "system" && rec.Type != "attachment" {
+		switch rec.Type {
+		case "user", "assistant", "system", "attachment", "queue-operation":
+		default:
 			continue
 		}
 		ts := parseTimestamp(rec.Timestamp)
@@ -257,22 +285,35 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 		}
 
 		switch rec.Type {
+		case "queue-operation":
+			// An agent stopped by hand is only queued here until the next prompt delivers it.
+			var text string
+			if rec.Operation == "enqueue" && json.Unmarshal(rec.Content, &text) == nil && isNotification(text) {
+				taskNotified(text, false)
+			}
+
 		case "attachment":
 			// A notification arriving mid-turn is recorded as a queued command, not a user record.
 			var text string
-			if a := rec.Attachment; a != nil && a.Type == "queued_command" && json.Unmarshal(a.Prompt, &text) == nil &&
-				strings.HasPrefix(strings.TrimSpace(text), "<task-notification>") {
-				taskNotified(text)
+			if a := rec.Attachment; a != nil && a.Type == "queued_command" && json.Unmarshal(a.Prompt, &text) == nil && isNotification(text) {
+				taskNotified(text, true)
 			}
 
 		case "system":
 			if rec.Subtype == "turn_duration" {
-				turnOpen = false
+				turnOpen, sawEnd = false, true
 				pending = nil
 				// The count is omitted when zero.
-				bgFloor, bgDoneAft = 0, 0
+				bgFloor, bgDoneAft, unnoticed = 0, 0, 0
+				clear(settled)
 				if rec.PendingBackgroundAgentCount != nil {
 					bgFloor = *rec.PendingBackgroundAgentCount
+				}
+				// Some ended without a notification; which ones is unknown, so the count stands alone.
+				if len(async) > bgFloor {
+					unnoticed = len(async) - bgFloor
+					maps.Copy(settled, async)
+					clear(async)
 				}
 			}
 
@@ -329,16 +370,19 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 			switch {
 			case text == "":
 			case strings.HasPrefix(text, "<task-notification>"):
-				taskNotified(text)
+				taskNotified(text, true)
 				// Mid-turn notifications are folded into the running turn.
 				if !turnOpen || !answered {
 					startTurn(ts)
 				}
 			case strings.HasPrefix(text, "[Request interrupted by user"):
-				turnOpen = false
+				turnOpen, sawEnd = false, true
 				pending = nil
 			case strings.HasPrefix(text, "<local-command-"), strings.HasPrefix(text, "Caveat:"):
 			case rec.IsMeta:
+				if isNotification(text) {
+					taskNotified(text, true)
+				}
 				if !turnOpen || !answered {
 					startTurn(ts)
 				}
@@ -354,7 +398,8 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 		act.TurnStart = earliest
 		act.TurnStartApprox = truncated
 	}
-	act.TurnEnded = !turnOpen
+	// A turn that started before the window runs on until its end is seen.
+	act.TurnEnded = !turnOpen && (sawTurn || sawEnd || !truncated)
 	if n := len(pending); n > 0 {
 		act.Tool, act.Target = pending[n-1].name, pending[n-1].target
 	}

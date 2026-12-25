@@ -19,11 +19,11 @@ const (
 // transcripts under claudeDir/projects.
 func Compute(claudeDir string, activeCount int, filter string) (*stats.Stats, error) {
 	if claudeDir == "" {
-		home, err := os.UserHomeDir()
+		dir, err := claudeHomeDir()
 		if err != nil {
 			return nil, err
 		}
-		claudeDir = filepath.Join(home, ".claude")
+		claudeDir = dir
 	}
 	return computeStats(defaultTranscriptCache, claudeDir, activeCount, filter, time.Now()), nil
 }

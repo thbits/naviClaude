@@ -141,7 +141,11 @@ func LoadMetrics(filePath, model string) (*session.SessionMetrics, error) {
 		// Context fill is that request's input + cache_read + cache_creation + output.
 		if rec.Type == "assistant" && len(rec.Message) > 0 {
 			var usage metricsUsage
-			if err := json.Unmarshal(rec.Message, &usage); err == nil {
+			err := json.Unmarshal(rec.Message, &usage)
+			u := usage.Usage
+			total := u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens + u.OutputTokens
+			// An API error's own record has no usage; the earlier fill still holds.
+			if err == nil && usage.Model != syntheticModel && total > 0 {
 				// Timestamped beats untimestamped and later beats earlier; among
 				// untimestamped records the last seen wins.
 				newer := false
@@ -154,12 +158,11 @@ func LoadMetrics(filePath, model string) (*session.SessionMetrics, error) {
 					newer = true
 				}
 				if newer {
-					u := usage.Usage
-					m.TokensUsed = u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens + u.OutputTokens
+					m.TokensUsed = total
 					tokensSeen = true
 					tokensTime = recTime
 					tokensHaveTime = !recTime.IsZero()
-					if usage.Model != "" && usage.Model != syntheticModel {
+					if usage.Model != "" {
 						modelID = usage.Model
 					}
 				}
