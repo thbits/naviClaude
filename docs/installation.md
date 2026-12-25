@@ -14,6 +14,7 @@ What naviClaude needs, how to install it, and how to open it over your current t
 
 - [tmux](https://github.com/tmux/tmux/wiki) 3.2 or newer -- naviClaude must be run inside a tmux session (`brew install tmux`). **tmux 3.8+ is recommended**: 3.7.x redraws popup borders on every status line or pane title redraw, so a popup blinks while Claude works, and 3.8 adds the floating panes naviClaude opens in (see [below](#run-as-a-floating-pane-tmux-38-recommended))
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (`claude`)
+- Optional: [Codex CLI](https://github.com/openai/codex) (`codex`, tested with 0.180.0) and [Pi](https://github.com/earendil-works/pi) (`pi`, tested with 1.11.0). Each is picked up when its state directory or command exists (see `harnesses` under [Configuration](configuration.md#options)). Reopen the dashboard after installing one: a running dashboard does not pick it up
 - For a manual install, [Go](https://go.dev/dl/) 1.26 or newer
 - Alert sounds play only on macOS (via `afplay`); the window markers work everywhere
 - Optional, for clickable desktop banners on macOS: [terminal-notifier](https://github.com/julienXX/terminal-notifier) (`brew install terminal-notifier`; the Homebrew formula installs it for you, see [Notifications](notifications.md))

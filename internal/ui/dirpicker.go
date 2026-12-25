@@ -48,6 +48,7 @@ type DirPickerModel struct {
 	width       int
 	height      int
 	title       string
+	agentSwitch bool   // several agents can start here, so the footer names the key that cycles them
 	homeDir     string // cached on Show so displayPath doesn't stat $HOME per row/frame
 
 	zoxideFn   func() []string       // frecent dirs; default queries zoxide
@@ -111,6 +112,9 @@ func (m *DirPickerModel) Show(base string, sessionDirs []string) tea.Cmd {
 
 // SetTitle overrides the popup title (e.g. to reflect the n vs N flow).
 func (m *DirPickerModel) SetTitle(title string) { m.title = title }
+
+// SetAgentSwitch shows or hides the footer hint for the key that cycles the agent.
+func (m *DirPickerModel) SetAgentSwitch(on bool) { m.agentSwitch = on }
 
 // Hide closes the picker and clears its state.
 func (m *DirPickerModel) Hide() {
@@ -695,8 +699,12 @@ func (m DirPickerModel) View() string {
 	}
 
 	rows = append(rows, sep)
-	footer := lipgloss.NewStyle().Foreground(styles.ColorGray).
-		Render("type filter  ↑↓ move  → enter dir  ← parent  Enter select  Esc cancel")
+	hints := "type filter  ↑↓ move  → enter dir  ← parent  Enter select  Esc cancel"
+	if m.agentSwitch {
+		// Shorter wording, so the popup still fits an 80-column terminal.
+		hints = "type filter  ↑↓ move  →/← dirs  Shift+Tab agent  Enter select  Esc cancel"
+	}
+	footer := lipgloss.NewStyle().Foreground(styles.ColorGray).Render(hints)
 	rows = append(rows, footer)
 
 	content := strings.Join(rows, "\n")

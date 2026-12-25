@@ -1,0 +1,22 @@
+  >_ OpenAI Codex (v0.180.0)
+     /Users/me/work/app
+
+› Run exactly this shell command, requesting escalated permissions: echo hi > a.txt
+
+• I’ll request escalated permissions for the exact command.
+
+    ▸ Running echo hi > a.txt
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Allow this command to write hi to a.txt?
+
+  $ echo hi > a.txt
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with `echo hi > a.txt` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

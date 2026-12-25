@@ -1,0 +1,13 @@
+ Warning: tmux extended-keys-format is xterm. Pi works best with csi-u. Add `set -g extended-keys-format csi-u` to ~/.tmux.conf and restart tmux.
+
+────────────────────────────────────────────────────────────────────────────────
+
+ Which colour do you want?
+
+>
+
+ enter submit  escape/ctrl+c cancel
+
+────────────────────────────────────────────────────────────────────────────────
+~/proj/alpha (main)
+↑12 ↓64 R4.4k W1.5k CH97.3% 0.2%/1.0M (auto)                                                                                              (litellm) gpt-6.2-astra • medium

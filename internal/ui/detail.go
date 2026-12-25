@@ -13,6 +13,7 @@ import (
 type DetailModel struct {
 	visible      bool
 	session      *session.Session
+	agent        string // agent name, shown only when several agents are in use
 	messageCount int
 	startTime    time.Time
 	width        int
@@ -28,6 +29,7 @@ func NewDetail() DetailModel {
 func (m *DetailModel) Show(s *session.Session) {
 	m.visible = true
 	m.session = s
+	m.agent = ""
 	m.messageCount = 0
 	m.startTime = time.Time{}
 }
@@ -48,6 +50,9 @@ func (m *DetailModel) SetSize(w, h int) {
 	m.height = h
 }
 
+// SetAgent names the session's agent, adding an Agent row; "" leaves it out.
+func (m *DetailModel) SetAgent(label string) { m.agent = label }
+
 // SetData sets the message count and start time loaded from the session file.
 func (m *DetailModel) SetData(count int, start time.Time) {
 	m.messageCount = count
@@ -65,6 +70,7 @@ func (m DetailModel) View() string {
 	title := styles.DetailTitle.Render(s.ProjectName)
 
 	rows := []detailRow{
+		{"Agent", m.agent},
 		{"CWD", s.CWD},
 		{"Git Branch", s.GitBranch},
 		{"Status", s.Status.String()},

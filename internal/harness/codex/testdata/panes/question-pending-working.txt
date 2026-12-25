@@ -1,0 +1,32 @@
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+› Run the shell command: sleep 60
+
+• I’ll run sleep 60 and wait for it to finish.
+    ▸ Ran sleep 60
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+• Model changed to gpt-6.2-astra medium for Plan mode.
+
+› Before planning anything, use the request_user_input tool to ask me one question: which color, red or blue. Then make a two-step plan to write that color into c.txt.
+
+• I’ll ask for your color choice first.
+
+? Which color should go in c.txt?
+
+  • Red
+  • Blue
+
+• Working (40s • esc to interrupt)
+
+• Queued follow-up inputs
+  ? 1 question
+    ⇧← to answer
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2 Astra medium · /Users/me/work/app · Add outside2.txt
+  ← for agents · ? for shortcuts                                                                                                                                          Plan mode

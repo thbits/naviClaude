@@ -69,6 +69,8 @@ func TestActivitySegments(t *testing.T) {
 			&session.SessionActivity{LastAssistant: ago(10 * time.Second), Agents: 1}, "✓ done just now · " + styles.IconAgent + " 1 agent"},
 		{"done falls back to last activity", &session.Session{Status: session.StatusIdle, Summary: "fix it", LastActivity: ago(3 * time.Hour)}, nil,
 			"✓ done 3h ago"},
+		{"failed turn names its error", &session.Session{Status: session.StatusIdle, Summary: "fix it", LastActivity: ago(10 * time.Second)},
+			&session.SessionActivity{TurnEnded: true, Failure: "bad request", LastAssistant: ago(time.Hour)}, "✗ failed just now · bad request"},
 		{"new session before any transcript", &session.Session{Status: session.StatusIdle, LastActivity: ago(time.Second)}, nil,
 			"○ new session"},
 		{"new session with an empty transcript", &session.Session{Status: session.StatusIdle}, &session.SessionActivity{},

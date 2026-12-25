@@ -6,16 +6,17 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"text/tabwriter"
 	"time"
 )
 
-// runList prints every live Claude session, as a table or a JSON array.
+// runList prints every live agent session, as a table or a JSON array.
 func runList(args []string) int {
 	fs := flag.NewFlagSet("naviclaude list", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: naviclaude list [--json]")
-		fmt.Fprintln(os.Stderr, "\nList live Claude sessions in tmux with their status (waiting, working, done, idle).")
+		fmt.Fprintln(os.Stderr, "\nList live agent sessions (Claude Code, Codex, Pi) in tmux with their status (waiting, working, done, idle).")
 		fmt.Fprintln(os.Stderr, "\nFlags:")
 		fs.PrintDefaults()
 	}
@@ -31,13 +32,16 @@ func runList(args []string) int {
 		fs.Usage()
 		return 2
 	}
-	agents, err := newLiveSource(true).Agents()
+	src := newLiveSource(true)
+	agents, err := src.Agents()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "naviclaude list:", err)
 		return 1
 	}
 	if *asJSON {
 		err = writeAgentsJSON(os.Stdout, agents)
+	} else if len(agents) == 0 && len(src.reg.All()) > 1 {
+		_, err = fmt.Fprintln(os.Stdout, "No live agent sessions.")
 	} else {
 		err = writeAgentsTable(os.Stdout, agents, time.Now())
 	}
@@ -58,25 +62,42 @@ func writeAgentsJSON(w io.Writer, agents []agentInfo) error {
 	return enc.Encode(agents)
 }
 
-// writeAgentsTable writes an aligned table; "*" marks the caller's own session.
+// writeAgentsTable writes an aligned table; "*" marks the caller's own session. The
+// AGENT column appears only when a session of another agent than Claude is listed.
 func writeAgentsTable(w io.Writer, agents []agentInfo, now time.Time) error {
 	if len(agents) == 0 {
 		_, err := fmt.Fprintln(w, "No live Claude sessions.")
 		return err
 	}
+	mixed := false
+	for _, a := range agents {
+		if a.Harness != "" && a.Harness != claudeHarness {
+			mixed = true
+			break
+		}
+	}
+	agentCol := func(a string) string {
+		if !mixed {
+			return ""
+		}
+		return a + "\t"
+	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "PANE\tTARGET\tNAME\tSTATUS\tPROJECT\tBRANCH\tMODEL\tLAST\tID")
+	fmt.Fprintln(tw, "PANE\tTARGET\t"+agentCol("AGENT")+"NAME\tSTATUS\tPROJECT\tBRANCH\tMODEL\tLAST\tID")
 	for _, a := range agents {
 		pane := a.PaneID
 		if a.Self {
 			pane += "*"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			pane, a.Target, a.Name, a.statusLabel(), dash(a.Project), dash(a.Branch),
-			dash(a.Model), agoText(a.LastActivity, now), shortID(a.ID))
+		fmt.Fprintf(tw, "%s\t%s\t%s%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			pane, a.Target, agentCol(dash(a.Harness)), a.Name, a.statusLabel(), dash(a.Project), dash(a.Branch),
+			dash(a.Model), agoText(a.LastActivity, now), shortID(a.ID, agents))
 	}
 	return tw.Flush()
 }
+
+// claudeHarness is the harness key of Claude Code sessions, whose rows need no AGENT column.
+const claudeHarness = "claude"
 
 func dash(s string) string {
 	if s == "" {
@@ -85,10 +106,20 @@ func dash(s string) string {
 	return s
 }
 
-// shortID keeps enough of a UUID to be a unique prefix in practice.
-func shortID(id string) string {
-	if len(id) > 8 {
-		return id[:8]
+// shortID is the shortest prefix of id, 8 characters or more, that names it among agents:
+// Codex and Pi ids start with the time, so sessions started together share the first 8.
+func shortID(id string, agents []agentInfo) string {
+	n := 8
+	for _, a := range agents {
+		if a.ID == id {
+			continue
+		}
+		for n < len(id) && strings.HasPrefix(a.ID, id[:n]) {
+			n++
+		}
+	}
+	if len(id) > n {
+		return id[:n]
 	}
 	return dash(id)
 }

@@ -85,8 +85,8 @@ func TestParseInterleaved(t *testing.T) {
 func TestResolveTarget(t *testing.T) {
 	list := []agentInfo{
 		{ID: "3cb8566e-aaaa", PaneID: "%185", Target: "default:8.1", Name: "grafana"},
-		{ID: "f487b4a2-bbbb", PaneID: "%187", Target: "default:9.1", Name: "tomhalo-92"},
-		{ID: "b023b1d3-cccc", PaneID: "%144", Target: "default:4.1", Name: "tomhalo-92"},
+		{ID: "f487b4a2-bbbb", PaneID: "%187", Target: "default:9.1", Name: "me-92"},
+		{ID: "b023b1d3-cccc", PaneID: "%144", Target: "default:4.1", Name: "me-92"},
 		{ID: "b023b1ff-dddd", PaneID: "%150", Target: "work:1.0", Name: "API"},
 	}
 	ok := map[string]string{
@@ -104,7 +104,7 @@ func TestResolveTarget(t *testing.T) {
 			t.Errorf("resolve %q = %q, %v; want %q", q, got.PaneID, err, want)
 		}
 	}
-	for _, q := range []string{"tomhalo-92", "b023b1"} {
+	for _, q := range []string{"me-92", "b023b1"} {
 		_, err := resolveTarget(list, q)
 		if err == nil || !strings.Contains(err.Error(), "ambiguous") || !strings.Contains(err.Error(), "%144") {
 			t.Errorf("resolve %q: want ambiguity listing candidates, got %v", q, err)
@@ -191,7 +191,7 @@ func TestWriteAgentsJSONShape(t *testing.T) {
 		keys = append(keys, k)
 	}
 	want := []string{"background", "branch", "cwd", "id", "last_activity", "model", "name", "pane_id", "peer_name", "pid",
-		"project", "reason", "self", "status", "subprocess", "target", "tmux_session"}
+		"project", "reason", "self", "status", "subprocess", "target", "tmux_session", "harness"}
 	if len(keys) != len(want) {
 		t.Fatalf("keys = %v, want %v", keys, want)
 	}

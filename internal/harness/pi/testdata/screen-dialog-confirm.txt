@@ -1,0 +1,50 @@
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ $ echo from-user-bash
+
+ from-user-bash
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+ Use the codemode tool once to run bash sleep 12 and read a.txt inside the script. Then say done.
+
+
+
+ codemode
+ const results = await Promise.allSettled([tools.bash({command:'sleep 12'}), tools.read({path:'a.txt'})]); return results.map(r => r.status === 'fulfilled' ? 'done' :
+ String(r.reason));
+
+ ✓ bash {"command":"sleep 12"} 12.0s
+ ✓ read {"path":"a.txt"} 3ms
+
+ ["done","done"]
+
+ Took 12.0s
+
+
+ done
+
+ Reloaded keybindings, extensions, skills, prompts, themes, and context files
+
+
+ Run bash: echo dlg
+
+
+
+ $ echo dlg (timeout 10s)
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+ Dangerous command
+ Allow bash: echo dlg?
+
+ → Yes
+   No
+
+ ↑↓ navigate  enter select  escape/ctrl+c cancel
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/Users/me/work (master)
+↑9 ↓94 R3.9k W2.0k CH99.1% 0.2%/1.0M (auto)                                                                                                                   gpt-6.2-astra • medium

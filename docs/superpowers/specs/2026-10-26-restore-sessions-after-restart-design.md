@@ -78,7 +78,7 @@ server's sessions (builder's call, from review):
     {
       "id": "aa996627-5b8c-43da-9f81-708d9aed7a03",
       "harness": "claude",
-      "cwd": "/Users/tomhalo/personal/git/naviClaude",
+      "cwd": "/Users/me/personal/git/naviClaude",
       "project": "naviClaude",
       "tmux_session": "naviclaude",
       "window_index": 1,

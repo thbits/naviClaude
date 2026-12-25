@@ -3,7 +3,7 @@
 ## Problem
 
 Once Claude Code assigns a session a real title mid-session, naviClaude never
-reflects it. A session keeps showing a placeholder like `tomhalo-fe` even though
+reflects it. A session keeps showing a placeholder like `me-fe` even though
 its actual title is, e.g., "Configure Hindsight memory with local Postgres".
 
 ### Root cause
@@ -25,7 +25,7 @@ Observed on-disk pattern (all live interactive sessions):
 
 | per-PID `name` | `nameSource` | latest `aiTitle` |
 |---|---|---|
-| tomhalo-fe | derived | Configure Hindsight memory with local Postgres |
+| me-fe | derived | Configure Hindsight memory with local Postgres |
 | naviclaude-9f | derived | Fix Catppuccin Mocha text color display |
 
 Background (`kind: "bg"`) sessions already carry the real title in the per-PID

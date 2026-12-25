@@ -1,10 +1,40 @@
 package preview
 
 import (
+	"slices"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
+
+// typerLog records which way each key was sent.
+type typerLog struct{ got []string }
+
+func (l *typerLog) SendKeys(_, s string) error  { l.got = append(l.got, "key "+s); return nil }
+func (l *typerLog) SendText(_, s string) error  { l.got = append(l.got, "text "+s); return nil }
+func (l *typerLog) PasteText(_, s string) error { l.got = append(l.got, "paste "+s); return nil }
+
+func TestSendKeyPicksTheWayToType(t *testing.T) {
+	l := &typerLog{}
+	p := &Passthrough{tmux: l}
+	for _, msg := range []tea.KeyMsg{
+		{Type: tea.KeyRunes, Runes: []rune("-n")},
+		{Type: tea.KeyRunes, Runes: []rune("Up")},
+		{Type: tea.KeyRunes, Runes: []rune("one\rtwo"), Paste: true},
+		{Type: tea.KeyRunes, Paste: true}, // the clipboard held no text
+		{Type: tea.KeyRunes, Runes: []rune("f"), Alt: true},
+		{Type: tea.KeyUp},
+		{Type: tea.KeyEnter},
+	} {
+		if err := p.SendKey("%1", msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"text -n", "text Up", "paste one\rtwo", "key M-f", "key Up", "key Enter"}
+	if !slices.Equal(l.got, want) {
+		t.Errorf("sent %q, want %q", l.got, want)
+	}
+}
 
 func TestTranslateKey(t *testing.T) {
 	tests := []struct {

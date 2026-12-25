@@ -1,0 +1,50 @@
+
+
+
+ $ sleep 25 (timeout 35s)
+
+ (no output)
+
+ Took 25.0s
+
+
+
+ write b.txt
+
+ red
+ blue
+ green
+
+
+
+ edit b.txt
+
+  1 red
+ -2 blue
+ +2 gold
+  3 green
+
+
+ done
+
+
+ Run bash: sleep 60
+
+
+
+ $ sleep 60 (timeout 75s)
+
+ Command aborted
+
+ Took 6.1s
+
+
+ Operation aborted
+
+ Warning: tmux extended-keys is off. Modified Enter keys may not work. Add `set -g extended-keys on` to ~/.tmux.conf and restart tmux.
+
+── ⠧ Compacting context... (escape to cancel) ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/Users/me/work (master) • alpha run
+↑24 ↓405 R11k W2.0k 0.2%/1.0M (auto)                                                                                                                          gpt-6.2-astra • medium

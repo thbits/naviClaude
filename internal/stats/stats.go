@@ -13,10 +13,12 @@ type Stats struct {
 	Prompts     int // prompts the user sent (not tool results, commands or meta)
 	Tokens      Tokens
 	Projects    []ProjectCount
+	Dirs        []DirCount    // every directory the agent knows, uncut, so Merge can join agents by path
 	Daily       []DayActivity // prompts per local day, oldest first
 	Hourly      [24]int       // prompts per local hour of day
 	BusiestHour int           // hour with the most prompts, -1 when there are none
 	Models      []ModelUsageEntry
+	Agents      []AgentUsage // per-agent totals; set only when several agents have data
 }
 
 // Tokens sums API usage across assistant messages, each message counted once.
@@ -39,6 +41,13 @@ type ProjectCount struct {
 	Prompts  int
 }
 
+// DirCount is one directory's activity in the period, zero when it had none.
+type DirCount struct {
+	Dir      string // absolute path
+	Sessions int
+	Prompts  int
+}
+
 // DayActivity is one local day's prompt count.
 type DayActivity struct {
 	Date    string // YYYY-MM-DD
@@ -47,6 +56,6 @@ type DayActivity struct {
 
 // ModelUsageEntry is a model family's total tokens in the period.
 type ModelUsageEntry struct {
-	Family string // "opus", "sonnet", "haiku", "fable", "other"
+	Family string // "opus", "sonnet", "haiku", "fable", "other"; other agents use the model id
 	Tokens int64
 }

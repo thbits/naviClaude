@@ -1,0 +1,13 @@
+{
+ "session_id": "01a2a99e-99ea-7850-88c4-5118db7d77ce",
+ "turn_id": "01a2a99f-3452-7662-9475-d3a1b5b56ae1",
+ "transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-54-33-01a2a99e-99ea-7850-88c4-5118db7d77ce.jsonl",
+ "cwd": "/Users/me/work/app",
+ "hook_event_name": "PermissionRequest",
+ "model": "gpt-6.2-astra",
+ "permission_mode": "default",
+ "tool_name": "apply_patch",
+ "tool_input": {
+  "command": "*** Begin Patch\n*** Add File: /Users/me/scratch/outside2.txt\n+x\n*** End Patch"
+ }
+}

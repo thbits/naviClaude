@@ -1,11 +1,9 @@
 package attention
 
 import (
-	"encoding/json"
-	"strings"
 	"testing"
 
-	"github.com/thbits/naviClaude/internal/harness/claude"
+	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/notify"
 )
 
@@ -17,12 +15,12 @@ func withBanners(te *testEngine) *[]notify.Banner {
 
 func TestRaiseAwayPostsBanner(t *testing.T) {
 	polls := 0
-	te := newTestEngine(func() claude.NativeState {
+	te := newTestEngine(func() harness.LiveState {
 		polls++
 		if polls < 3 {
-			return claude.NativeState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
+			return harness.LiveState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
 		}
-		return claude.NativeState{Status: "busy", UpdatedAt: 9}
+		return harness.LiveState{Status: "busy", UpdatedAt: 9}
 	})
 	te.fake.focused = false
 	got := withBanners(te)
@@ -38,12 +36,12 @@ func TestRaiseAwayPostsBanner(t *testing.T) {
 
 func TestRaiseDoneAwayFallsBackToFinished(t *testing.T) {
 	polls := 0
-	te := newTestEngine(func() claude.NativeState {
+	te := newTestEngine(func() harness.LiveState {
 		polls++
 		if polls < 3 {
-			return claude.NativeState{Status: "idle", UpdatedAt: 7}
+			return harness.LiveState{Status: "idle", UpdatedAt: 7}
 		}
-		return claude.NativeState{Status: "busy", UpdatedAt: 9}
+		return harness.LiveState{Status: "busy", UpdatedAt: 9}
 	})
 	te.fake.focused = false
 	got := withBanners(te)
@@ -57,8 +55,8 @@ func TestRaiseDoneAwayFallsBackToFinished(t *testing.T) {
 }
 
 func TestRaiseVisibleSkipsBanner(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState {
-		return claude.NativeState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
+	te := newTestEngine(func() harness.LiveState {
+		return harness.LiveState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
 	})
 	te.fake.panes["%1"].onScreen = true
 	got := withBanners(te)
@@ -72,8 +70,8 @@ func TestRaiseVisibleSkipsBanner(t *testing.T) {
 }
 
 func TestRaiseDuplicatePromptPostsOneBanner(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState {
-		return claude.NativeState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
+	te := newTestEngine(func() harness.LiveState {
+		return harness.LiveState{Status: "waiting", WaitingFor: "permission prompt", UpdatedAt: 7}
 	})
 	te.fake.focused = false
 	te.maxLife = 0 // skip the watch loop
@@ -86,7 +84,7 @@ func TestRaiseDuplicatePromptPostsOneBanner(t *testing.T) {
 }
 
 func TestRaiseWithinCooldownStillPostsBanner(t *testing.T) {
-	te := newTestEngine(func() claude.NativeState { return claude.NativeState{Status: "idle", UpdatedAt: 7} })
+	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "idle", UpdatedAt: 7} })
 	te.fake.focused = false
 	te.maxLife = 0
 	te.fake.lastRing = te.clock.UnixMilli() // another session just rang
@@ -97,41 +95,8 @@ func TestRaiseWithinCooldownStillPostsBanner(t *testing.T) {
 	}
 }
 
-func TestBannerText(t *testing.T) {
-	cases := []struct {
-		p            Payload
-		title, field string
-	}{
-		{Payload{HookEventName: "PermissionRequest", ToolName: "Edit", Cwd: "/src/proj"}, "proj", "Approve Edit"},
-		{Payload{HookEventName: "PermissionRequest", ToolName: "Bash", ToolInput: json.RawMessage(`{"command":"go test ./..."}`)}, "", "Approve Bash: go test ./..."},
-		{Payload{HookEventName: "PermissionRequest", ToolName: "Edit", ToolInput: json.RawMessage(`{"file_path":"/src/proj/main.go"}`)}, "", "Approve Edit: main.go"},
-		{Payload{HookEventName: "PreToolUse", ToolName: "AskUserQuestion"}, "", "Has a question for you"},
-		{Payload{HookEventName: "PreToolUse", ToolName: "AskUserQuestion", ToolInput: json.RawMessage(`{"questions":[{"question":"Which key for detail?"}]}`)}, "", "Question: Which key for detail?"},
-		{Payload{HookEventName: "PreToolUse", ToolName: "ExitPlanMode"}, "", "Plan ready for review"},
-		{Payload{HookEventName: "PreToolUse", ToolName: "ExitPlanMode", ToolInput: json.RawMessage(`{"plan":"# Rework banners\n\n1. Title"}`)}, "", "Plan ready: Rework banners 1. Title"},
-		{Payload{HookEventName: "Notification", NotificationType: "elicitation_dialog"}, "", "Input requested"},
-		{Payload{HookEventName: "Notification", Message: "Claude needs your permission to use Bash"}, "", "Claude needs your permission to use Bash"},
-		{Payload{HookEventName: "StopFailure"}, "", "Turn failed"},
-		{Payload{HookEventName: "StopFailure", Error: "rate_limit", ErrorDetails: "Usage limit reached"}, "", "Failed: Usage limit reached"},
-		{Payload{HookEventName: "Stop", Cwd: "/"}, "", "Finished"},
-		{Payload{HookEventName: "Stop", LastMessage: "## Summary\n\nAll **tests** pass:\n```\nok ./...\n```\n- built `naviclaude`"}, "", "Summary All tests pass: built naviclaude"},
-	}
-	for _, c := range cases {
-		if got := bannerTitle(c.p); got != c.title {
-			t.Errorf("bannerTitle(%+v) = %q, want %q", c.p, got, c.title)
-		}
-		if got := bannerDetail(c.p); got != c.field {
-			t.Errorf("bannerDetail(%+v) = %q, want %q", c.p, got, c.field)
-		}
-	}
+func TestDesktopBannerModes(t *testing.T) {
 	if desktopBanner("off", "") != nil || desktopBanner("", "") != nil || desktopBanner("system", "") == nil {
 		t.Error("desktopBanner mode mapping wrong")
-	}
-}
-
-func TestCondenseCutsLongReplies(t *testing.T) {
-	got := condense(strings.Repeat("word ", 100))
-	if r := []rune(got); len(r) > bannerMessageMax || !strings.HasSuffix(got, "…") {
-		t.Errorf("condense = %q (%d runes), want at most %d ending in …", got, len(r), bannerMessageMax)
 	}
 }

@@ -20,7 +20,7 @@ It writes only the settings that changed, in place, so your comments, key order 
 
 All fields are optional -- missing fields use defaults, and so do zero, negative or invalid values (except `collapse_after_hours: 0`, which disables auto-collapse).
 
-A key naviClaude does not recognise (a typo such as `keys.detial`) is ignored but reported in the status bar on startup.
+A key naviClaude does not recognise (a typo such as `keys.detial`) is ignored but reported in the status bar on startup, and so is an `enabled` or `default_harness` value it does not know.
 
 ## Example
 
@@ -68,6 +68,10 @@ theme_auto: false
 theme_light: "catppuccin-latte"
 # theme_dark: "tokyo-night"   # empty uses theme
 claude_command: "claude"
+default_harness: "claude"
+harnesses:
+  codex: {enabled: auto, command: "codex", process_names: ["codex"]}
+  pi: {enabled: auto, command: "pi", process_names: ["pi"]}
 window_name: "{project}"
 check_for_updates: true
 focus_last_session: true
@@ -102,7 +106,9 @@ The `notifications:` block is described in [Notifications](notifications.md#cust
 | `theme_light` | `catppuccin-latte` | Theme while the OS is light (`theme_auto` only) |
 | `theme_dark` | empty | Theme while the OS is dark (`theme_auto` only); empty uses `theme` |
 | `claude_command` | `claude` | Command to start new Claude sessions (sent via send-keys, supports aliases). Resume and restore always run `claude --resume <id>` |
-| `window_name` | `{project}` | tmux window name for sessions naviClaude creates or resumes; `{project}` (directory name) and `{harness}` (`claude`) expand, e.g. `"{harness}: {project}"`. The name is locked (`allow-rename off`) so your shell's title escapes cannot turn it into `cd` |
+| `default_harness` | `claude` | Agent a new session starts with when the selection does not decide it: `claude`, `codex` or `pi`. Upper or lower case does not matter. An agent that is unknown or not enabled falls back to `claude` |
+| `harnesses.codex`, `harnesses.pi` | see above | The agents besides Claude Code. `enabled`: `auto` (its state directory, `$CODEX_HOME` or `~/.codex`, `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, or its command exists), `true` or `false` (`yes` / `no` and `on` / `off` work too, in any case; anything else counts as `auto`). With `false` the agent's sessions are not listed and its installed hooks do nothing. `command` starts a new session; `process_names` are the process names that mark a pane as running it. Claude keeps `claude_command` and `process_names` |
+| `window_name` | `{project}` | tmux window name for sessions naviClaude creates or resumes; `{project}` (directory name) and `{harness}` (`claude`, `codex`, `pi`) expand, e.g. `"{harness}: {project}"`. The name is locked (`allow-rename off`) so your shell's title escapes cannot turn it into `cd` |
 | `check_for_updates` | `true` | Check GitHub on startup for a newer release and show "update available" in the status bar (cached for 6 hours; release builds only) |
 | `focus_last_session` | `true` | On startup, re-focus the session you last had selected; if it no longer exists, the list starts on its first session |
 | `remember_group_state` | `true` | On startup, restore the open/closed state of groups you manually toggled |

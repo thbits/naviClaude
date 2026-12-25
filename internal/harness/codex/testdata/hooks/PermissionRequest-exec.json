@@ -1,0 +1,15 @@
+{
+ "session_id": "01a2a99d-72e1-7c90-83b7-102594d4a7bc",
+ "turn_id": "01a2a99d-8dcd-7f13-a5fd-1fcf3c2b0705",
+ "transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-53-18-01a2a99d-72e1-7c90-83b7-102594d4a7bc.jsonl",
+ "cwd": "/Users/me/work/app",
+ "hook_event_name": "PermissionRequest",
+ "model": "gpt-6.2-astra",
+ "permission_mode": "default",
+ "tool_name": "Bash",
+ "tool_input": {
+  "command": "echo hi > a.txt",
+  "description": "Allow this command to write hi to a.txt?",
+  "sandbox_permissions": "require_escalated"
+ }
+}

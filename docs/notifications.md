@@ -15,13 +15,16 @@ Sounds, tmux window markers and desktop banners for when Claude needs you or fin
 
 ## Set up the hooks
 
-naviClaude can ring a bell and mark the tmux window when a Claude session needs you. It works through Claude Code hooks, so it fires whether or not the dashboard is open:
+naviClaude can ring a bell and mark the tmux window when a session needs you. It works through each agent's own hooks, so it fires whether or not the dashboard is open:
 
 ```sh
-naviclaude hooks install    # adds async hooks to ~/.claude/settings.json (backup: settings.json.bak in the naviclaude cache dir)
-naviclaude hooks status     # exits 1 when the hooks are outdated or their binary is gone
+naviclaude hooks install    # Claude: adds async hooks to ~/.claude/settings.json (backup: settings.json.bak in the naviclaude cache dir)
+naviclaude hooks status     # exits 1 when the hooks are outdated, not approved yet (Codex) or their binary is gone
 naviclaude hooks uninstall
+naviclaude hooks install codex   # one agent: claude, codex or pi
 ```
+
+Without an agent name each command covers every agent in use (Claude always, Codex and Pi when they are found or enabled), so on a Claude-only machine it does what it always did. `status` and `uninstall` also cover an agent that is disabled or gone but still has naviClaude's hooks. `install all` skips an agent that is not found or is disabled, and says so; name the agent to install its hooks anyway. Codex and Pi have their own steps: see [Codex and Pi](codex-and-pi.md).
 
 Restart running Claude sessions afterwards; hooks are read at session start.
 

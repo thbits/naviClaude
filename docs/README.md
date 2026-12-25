@@ -8,4 +8,5 @@ Reference pages for [naviClaude](../README.md).
 - [Keys and mouse](keys-and-mouse.md): key bindings, mouse actions, context menus
 - [Configuration](configuration.md): config file, every option, themes, following the OS appearance
 - [Notifications](notifications.md): hooks, sounds, window markers, desktop banners
+- [Codex and Pi](codex-and-pi.md): what each agent needs, their hooks, and what is left out
 - [Scripting](scripting.md): `list`, `wait`, `send` and the Claude Code skill

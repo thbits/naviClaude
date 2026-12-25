@@ -69,6 +69,12 @@ type Session struct {
 	// TmuxPaneID is the stable tmux pane id ("%12") for live sessions.
 	TmuxPaneID string
 
+	// PaneTitle is the tmux pane title, which some agents set to their thread title.
+	PaneTitle string
+
+	// Args is the full command line of the agent process, from the tick's process snapshot.
+	Args string
+
 	// Attention is the hook-set marker on the pane: "waiting", "done" or "".
 	Attention string
 

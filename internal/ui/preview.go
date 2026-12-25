@@ -21,6 +21,7 @@ import (
 type PreviewModel struct {
 	cacheTTLs    map[string]time.Duration      // harness name -> prompt-cache TTL; "" = default harness
 	background   map[string]session.Background // session ID -> running subagents and shells
+	agents       AgentTags                     // agent names by harness key, for the group summary
 	content      string
 	session      *session.Session
 	metrics      *session.SessionMetrics
@@ -57,6 +58,9 @@ type textSelection struct {
 	moved        bool
 	anchor, head textCell
 }
+
+// SetAgents names the agents in use, so a group mixing them breaks its sessions down by agent.
+func (m *PreviewModel) SetAgents(tags AgentTags) { m.agents = tags }
 
 // SetCacheTTLs sets each harness's prompt-cache lifetime (keyed by harness
 // name, "" for unstamped sessions); harnesses without one show no expiry chip.
@@ -334,6 +338,9 @@ func (m PreviewModel) render(header string) string {
 		Render(inner)
 }
 
+// maxReasonWidth bounds what a session waits for in the header, so the metrics stay visible.
+const maxReasonWidth = 40
+
 func (m PreviewModel) renderHeader() string {
 	maxWidth := m.width - 3 // account for left padding
 	if maxWidth < 10 {
@@ -364,7 +371,8 @@ func (m PreviewModel) renderHeader() string {
 	case session.StatusWaiting:
 		statusLabel = "WAITING"
 		if s.WaitingFor != "" {
-			statusLabel += " · " + strings.ToUpper(s.WaitingFor)
+			// A Pi dialog title can be a whole command; the sidebar row has room for it.
+			statusLabel += " · " + truncateDisplay(strings.ToUpper(s.WaitingFor), maxReasonWidth)
 		}
 	case session.StatusIdle:
 		statusLabel = "IDLE"
@@ -390,7 +398,7 @@ func (m PreviewModel) renderHeader() string {
 	if metrics != nil {
 		modelID = metrics.ModelID
 	}
-	if label := modelLabel(modelID, s.Model); label != "" {
+	if label := m.modelName(modelID, s.Model); label != "" {
 		rightPlain = append(rightPlain, label)
 	}
 	rightPlain = append(rightPlain, fmt.Sprintf("CPU %.1f%%", s.CPU))
@@ -518,6 +526,7 @@ func (m *PreviewModel) SetGroupSummary(groupName string, sessions []*session.Ses
 
 	var active, waiting, idle int
 	models := map[string]int{}
+	agents := map[string]int{}
 	projects := map[string]int{}
 	var totalCPU float64
 	var totalMem float64
@@ -532,8 +541,11 @@ func (m *PreviewModel) SetGroupSummary(groupName string, sessions []*session.Ses
 		case session.StatusIdle:
 			idle++
 		}
-		if label := modelLabel(s.Model, s.Model); label != "" {
+		if label := m.modelName(s.Model, s.Model); label != "" {
 			models[label]++
+		}
+		if label := m.agents.label(s); label != "" {
+			agents[label]++
 		}
 		if s.ProjectName != "" {
 			projects[s.ProjectName]++
@@ -580,6 +592,17 @@ func (m *PreviewModel) SetGroupSummary(groupName string, sessions []*session.Ses
 	}
 
 	b.WriteString("\n")
+
+	// Agents, only when the group mixes them.
+	if len(agents) > 1 {
+		b.WriteString("  " + label.Render("Agents") + "\n")
+		for _, agent := range byCount(agents) {
+			b.WriteString(fmt.Sprintf("    %s %s\n",
+				value.Render(fmt.Sprintf("%d", agents[agent])),
+				label.Render(agent)))
+		}
+		b.WriteString("\n")
+	}
 
 	// Models used.
 	if len(models) > 0 {
@@ -646,12 +669,16 @@ func formatUptime(d time.Duration) string {
 var modelDateSuffix = regexp.MustCompile(`-\d{8}.*$`)
 
 // modelLabel shortens a full model id to "Family version" (e.g.
-// "claude-opus-5-5" -> "Opus 5.5"), falling back to the capitalized family.
+// "claude-opus-5-5" -> "Opus 5.5"), falling back to the family; another vendor's
+// id is shown as written.
 func modelLabel(id, family string) string {
-	fallback := capitalize(strings.ToLower(strings.TrimSpace(family)))
+	fallback := familyLabel(family)
 	lower := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(id)), "[1m]")
 	i := strings.Index(lower, "claude-")
 	if i < 0 {
+		if fallback == "" {
+			return foreignModelID(id)
+		}
 		return fallback
 	}
 	lower = modelDateSuffix.ReplaceAllString(lower[i+len("claude-"):], "")
@@ -685,6 +712,31 @@ func modelLabel(id, family string) string {
 		return name
 	}
 	return name + " " + strings.Join(post, ".")
+}
+
+// modelName is modelLabel, except that Claude on its own keeps its capitalized
+// family for another vendor's model reached through a gateway.
+func (m PreviewModel) modelName(id, family string) string {
+	if !m.agents.mixed() && !strings.Contains(strings.ToLower(id), "claude-") {
+		return capitalize(strings.ToLower(strings.TrimSpace(family)))
+	}
+	return modelLabel(id, family)
+}
+
+// familyLabel names a model family: a plain word such as "opus" is capitalized, and
+// anything else is another vendor's model id, shown as written.
+func familyLabel(family string) string {
+	family = strings.TrimSpace(family)
+	if strings.Trim(strings.ToLower(family), "abcdefghijklmnopqrstuvwxyz") == "" {
+		return capitalize(strings.ToLower(family))
+	}
+	return foreignModelID(family)
+}
+
+// foreignModelID is a non-Claude model id without its provider prefix ("openai/gpt-5.5" -> "gpt-5.5").
+func foreignModelID(id string) string {
+	id = strings.TrimSpace(session.Printable(id)) // it comes from the agent's transcript
+	return id[strings.LastIndex(id, "/")+1:]
 }
 
 // capitalize upper-cases the first letter of an ASCII word.

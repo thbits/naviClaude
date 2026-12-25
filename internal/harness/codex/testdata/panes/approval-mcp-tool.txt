@@ -1,0 +1,16 @@
+  >_ OpenAI Codex (v0.180.0)
+     /Users/me/work/app
+
+› Call the elic pick tool, then reply with what it returned.
+
+• I’ll look up the elic pick tool and call it.
+
+    ▸ Calling elic.pick
+
+  Field 1/1
+  Allow the elic MCP server to run tool "pick"?
+  › 1. Allow                   Run the tool and continue
+    2. Allow for this session  Run the tool and remember this choice for this session
+    3. Always allow            Run the tool and remember this choice for future tool calls
+    4. Cancel                  Cancel this tool call
+  enter to submit | esc to cancel

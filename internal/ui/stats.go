@@ -2,9 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/thbits/naviClaude/internal/stats"
 	"github.com/thbits/naviClaude/internal/styles"
@@ -23,9 +25,24 @@ const (
 	statsHourlyBarHeight = 4  // max height (rows) of the per-hour activity chart
 	statsWeeklyBarHeight = 6  // max height (rows) of the weekly activity chart
 	statsNameColMax      = 32 // cap on the project-name column width
-	statsModelLabelWidth = 8  // fixed width (cells) of the model-family label column
+	statsModelLabelWidth = 8  // least width (cells) of the model-family label column
 	statsPopupChrome     = 6  // border plus horizontal padding around the content
 )
+
+// statsFit is how much of the popup's long sections is drawn.
+type statsFit struct {
+	projects, models int // most rows
+	chart            int // most bar rows; 0 leaves the chart out
+}
+
+// statsFits are tried in turn until the popup fits the terminal.
+var statsFits = []statsFit{
+	{projects: 8, models: 6, chart: statsWeeklyBarHeight},
+	{projects: 8, models: 4, chart: statsWeeklyBarHeight},
+	{projects: 6, models: 4, chart: 4},
+	{projects: 4, models: 3, chart: 3},
+	{projects: 3, models: 3},
+}
 
 // statsFilterLabels is indexed by FilterAll / FilterWeek / FilterToday.
 var statsFilterLabels = []string{"All time", "This week", "Today"}
@@ -153,7 +170,23 @@ func (m StatsModel) View() string {
 		return styles.StatsBorder.Render(content)
 	}
 
-	s := m.stats
+	var lines []string
+	view, over := "", 0
+	for _, fit := range statsFits {
+		lines = m.contentLines(m.stats, fit)
+		view = styles.StatsBorder.Render(strings.Join(lines, "\n"))
+		if over = lipgloss.Height(view) - m.height; m.height <= 0 || over <= 0 {
+			return view
+		}
+	}
+	// Too small for even that: keep the title, the totals and the key hints on the last line.
+	last := len(lines) - 1
+	lines = append(lines[:max(last-over, 0)], lines[last])
+	return styles.StatsBorder.Render(strings.Join(lines, "\n"))
+}
+
+// contentLines is the popup's text with its long sections cut to fit.
+func (m StatsModel) contentLines(s *stats.Stats, fit statsFit) []string {
 	var lines []string
 	lines = append(lines, styles.StatsTitle.Render("Statistics")+"  "+m.renderFilterBadge())
 	if p := statsPeriodLabel(s); p != "" {
@@ -177,9 +210,10 @@ func (m StatsModel) View() string {
 	if s.Sessions == 0 && s.Tokens.Total() == 0 {
 		lines = append(lines, label("No activity in this period."), "")
 	} else {
-		lines = append(lines, m.renderProjects(s)...)
-		lines = append(lines, m.renderActivity(s)...)
-		lines = append(lines, m.renderModels(s)...)
+		lines = append(lines, m.renderAgents(s)...)
+		lines = append(lines, m.renderProjects(s, fit.projects)...)
+		lines = append(lines, m.renderActivity(s, fit.chart)...)
+		lines = append(lines, m.renderModels(s, fit.models)...)
 		if s.BusiestHour >= 0 {
 			n := s.Hourly[s.BusiestHour]
 			lines = append(lines, label("Busiest hour  ")+styles.DetailValue.Render(fmt.Sprintf(
@@ -187,14 +221,12 @@ func (m StatsModel) View() string {
 		}
 	}
 
-	lines = append(lines, styles.DetailLabel.Render("Tab")+" "+styles.HelpDesc.Render("filter")+"  "+
+	return append(lines, styles.DetailLabel.Render("Tab")+" "+styles.HelpDesc.Render("filter")+"  "+
 		styles.DetailLabel.Render("Any key")+" "+styles.HelpDesc.Render("close"))
-
-	return styles.StatsBorder.Render(strings.Join(lines, "\n"))
 }
 
 // statsPeriodLabel describes the span the numbers cover. "All time" is bounded by
-// the transcripts Claude Code still keeps on disk.
+// the transcripts the agents still keep on disk.
 func statsPeriodLabel(s *stats.Stats) string {
 	if s.Since.IsZero() {
 		return ""
@@ -209,14 +241,36 @@ func statsPeriodLabel(s *stats.Stats) string {
 	return "all transcripts on disk, since " + since.Format("Jan 2, 2006")
 }
 
-func (m StatsModel) renderProjects(s *stats.Stats) []string {
-	if len(s.Projects) == 0 {
+// renderAgents breaks the totals down by agent; it is empty unless several have data.
+func (m StatsModel) renderAgents(s *stats.Stats) []string {
+	if len(s.Agents) < 2 {
+		return nil
+	}
+	lines := []string{styles.DetailLabel.Render("By agent") + styles.HelpDesc.Render("  sessions / prompts · tokens")}
+	nameWidth, countWidth := 0, 0
+	counts := make([]string, len(s.Agents))
+	for i, a := range s.Agents {
+		nameWidth = max(nameWidth, ansi.StringWidth(a.Label))
+		counts[i] = fmt.Sprintf("%s / %s", statsCount(a.Sessions), statsCount(a.Prompts))
+		countWidth = max(countWidth, len(counts[i]))
+	}
+	for i, a := range s.Agents {
+		lines = append(lines, "  "+styles.DetailLabel.Render(fmt.Sprintf("%-*s ", nameWidth, a.Label))+
+			styles.DetailValue.Render(fmt.Sprintf("%*s", countWidth, counts[i]))+
+			styles.DetailLabel.Render(" · "+statsTokens(a.Tokens)))
+	}
+	return append(lines, "")
+}
+
+func (m StatsModel) renderProjects(s *stats.Stats, most int) []string {
+	projects := s.Projects[:min(len(s.Projects), most)]
+	if len(projects) == 0 {
 		return nil
 	}
 	lines := []string{styles.DetailLabel.Render("Top projects") + styles.HelpDesc.Render("  sessions / prompts")}
 	nameWidth, countWidth := 0, 0
-	counts := make([]string, len(s.Projects))
-	for i, p := range s.Projects {
+	counts := make([]string, len(projects))
+	for i, p := range projects {
 		nameWidth = max(nameWidth, ansi.StringWidth(p.Name))
 		counts[i] = fmt.Sprintf(" / %s", statsCount(p.Prompts))
 		countWidth = max(countWidth, len(fmt.Sprintf(" %d", p.Sessions))+len(counts[i]))
@@ -226,8 +280,8 @@ func (m StatsModel) renderProjects(s *stats.Stats) []string {
 	if m.width > 0 {
 		nameWidth = max(min(nameWidth, m.width-statsPopupChrome-2-1-statsBarWidth-countWidth), 8)
 	}
-	maxSessions := max(s.Projects[0].Sessions, 1)
-	for i, p := range s.Projects {
+	maxSessions := max(projects[0].Sessions, 1)
+	for i, p := range projects {
 		bar := strings.Repeat("\u2588", max(p.Sessions*statsBarWidth/maxSessions, 1))
 		name := fmt.Sprintf("%-*s ", nameWidth, truncateDisplayLeft(p.Name, nameWidth))
 		lines = append(lines, "  "+styles.DetailLabel.Render(name)+styles.StatsBar.Render(bar)+
@@ -236,7 +290,10 @@ func (m StatsModel) renderProjects(s *stats.Stats) []string {
 	return append(lines, "")
 }
 
-func (m StatsModel) renderActivity(s *stats.Stats) []string {
+func (m StatsModel) renderActivity(s *stats.Stats, most int) []string {
+	if most == 0 {
+		return nil
+	}
 	var values []int
 	var labels []statsAxisLabel
 	var title string
@@ -284,7 +341,7 @@ func (m StatsModel) renderActivity(s *stats.Stats) []string {
 		height = statsHourlyBarHeight
 	}
 	lines := []string{styles.DetailLabel.Render(title) + styles.HelpDesc.Render(fmt.Sprintf("  peak %s", statsCount(peak)))}
-	for _, row := range statsBars(values, barW, gap, height) {
+	for _, row := range statsBars(values, barW, gap, min(height, most)) {
 		lines = append(lines, "  "+styles.StatsBar.Render(row))
 	}
 	width := len(values)*(barW+gap) - gap
@@ -292,16 +349,30 @@ func (m StatsModel) renderActivity(s *stats.Stats) []string {
 	return append(lines, "")
 }
 
-func (m StatsModel) renderModels(s *stats.Stats) []string {
+// renderModels lists the most used models, the rest summed in the last row.
+func (m StatsModel) renderModels(s *stats.Stats, most int) []string {
 	var total int64
 	for _, mu := range s.Models {
 		total += mu.Tokens
+	}
+	models := s.Models
+	if len(models) > most {
+		rest := stats.ModelUsageEntry{Family: fmt.Sprintf("%d more", len(models)-most+1)}
+		for _, mu := range models[most-1:] {
+			rest.Tokens += mu.Tokens
+		}
+		models = append(slices.Clone(models[:most-1]), rest)
 	}
 	if total == 0 {
 		return nil
 	}
 	lines := []string{styles.DetailLabel.Render("Models") + styles.HelpDesc.Render("  share of total tokens")}
-	for _, mu := range s.Models {
+	// Another vendor's model id is longer than a Claude family name.
+	labelWidth := statsModelLabelWidth
+	for _, mu := range models {
+		labelWidth = max(labelWidth, ansi.StringWidth(familyLabel(mu.Family)))
+	}
+	for _, mu := range models {
 		share := float64(mu.Tokens) / float64(total)
 		pct := fmt.Sprintf("%.0f%%", share*100)
 		barWidth := int(share*statsBarWidth + 0.5)
@@ -314,7 +385,7 @@ func (m StatsModel) renderModels(s *stats.Stats) []string {
 		if mu.Family == "opus" {
 			barStyle = styles.StatsBarAlt
 		}
-		row := "  " + styles.DetailLabel.Render(fmt.Sprintf("%-*s", statsModelLabelWidth, capitalize(mu.Family))) + " "
+		row := "  " + styles.DetailLabel.Render(fmt.Sprintf("%-*s", labelWidth, familyLabel(mu.Family))) + " "
 		if barWidth > 0 {
 			row += barStyle.Render(strings.Repeat("\u2588", barWidth)) + " "
 		}

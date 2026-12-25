@@ -1,0 +1,43 @@
+[hooks.state]
+
+[hooks.state."/Users/me/.codex/hooks.json:pre_model_request:0:0"]
+trusted_hash = "sha256:d77f5548a414953315166dc00f73427a11ab6d4270aa041f114f9c7a78268423"
+
+[hooks.state."/Users/me/.codex/hooks.json:post_model_request:0:0"]
+trusted_hash = "sha256:2a9c76ab5ea559bceff61a119b88214dd4549c2440c868c069c4a2141267016c"
+
+[hooks.state."/Users/me/.codex/hooks.json:pre_tool_use:0:0"]
+trusted_hash = "sha256:1e99369b58f3f878a1f1c4edeed49e88222a7fba5ef9582d168eae2077493d96"
+
+[hooks.state."/Users/me/.codex/hooks.json:permission_request:0:0"]
+trusted_hash = "sha256:c2634d4d600ef621e36815bb33e1439636c4a46aff0fd1c178d8813f7cfba114"
+
+[hooks.state."/Users/me/.codex/hooks.json:post_tool_use:0:0"]
+trusted_hash = "sha256:803fcb49a1917f8085a49632e2d4343a424d9ee76ef81ef41905f3cfc0976f41"
+
+[hooks.state."/Users/me/.codex/hooks.json:pre_compact:0:0"]
+trusted_hash = "sha256:04401f430087397e1d49c092cd311aa84c6be1e8f032a925bcc1138893448bfe"
+
+[hooks.state."/Users/me/.codex/hooks.json:post_compact:0:0"]
+trusted_hash = "sha256:d8dd33fd7b9a961c05e1eab99e28c362ed3543d416d85339be1c3378fbcd7fb0"
+
+[hooks.state."/Users/me/.codex/hooks.json:session_start:0:0"]
+trusted_hash = "sha256:842ab3f5854ecfe2703b84deaaf453326baee332be34546a41124cede7d62474"
+
+[hooks.state."/Users/me/.codex/hooks.json:session_end:0:0"]
+trusted_hash = "sha256:7416c1ce29728e645b21156e9d70bf24aa8bdcc9924db2d2bbe571726cd6d27f"
+
+[hooks.state."/Users/me/.codex/hooks.json:user_prompt_submit:0:0"]
+trusted_hash = "sha256:20a15cd37abc41bc591cb77162e2d18f0cf01f2795bc5ef21de4620db81b40c7"
+
+[hooks.state."/Users/me/.codex/hooks.json:subagent_start:0:0"]
+trusted_hash = "sha256:ef6636182a6abfdd77e6a577ff76135fb9460f9745ca332b1a50d6713627b214"
+
+[hooks.state."/Users/me/.codex/hooks.json:subagent_stop:0:0"]
+trusted_hash = "sha256:e56579210dd9e968450b99097f079ef2ef10bbee6b49e4789c50efdd48a59ca6"
+
+[hooks.state."/Users/me/.codex/hooks.json:stop:0:0"]
+trusted_hash = "sha256:6691fac66a835b7e9e456669cd494392037d1e4e4e315e9c9892044c6ff69928"
+
+[hooks.state."/Users/me/.codex/hooks.json:interrupt:0:0"]
+trusted_hash = "sha256:6be852d2c0b2b72f8231d42e2bc38a4f6c51f28b6e809f8ac9d416b2840fcae0"

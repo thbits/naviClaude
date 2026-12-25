@@ -246,7 +246,7 @@ func (m Model) openGroupMenu(hit ui.SidebarHit, x, y int) (tea.Model, tea.Cmd) {
 	}
 	m.sidebar.SetCursor(hit.Index)
 	cmd = tea.Batch(cmd, m.afterSelectionChange())
-	m.contextMenu.ShowGroup(x, y, hit.Group, m.sidebar.IsCollapsed(hit.Group), m.sidebar.IsGroupPinned(hit.Group))
+	m.contextMenu.ShowGroup(x, y, hit.Group, m.sidebar.IsCollapsed(hit.Group), m.sidebar.IsGroupPinned(hit.Group), m.menuAgents()...)
 	m.mode = ModeContextMenu
 	m.statusbar.SetMode(ModeContextMenu.String())
 	return m, cmd
@@ -255,10 +255,13 @@ func (m Model) openGroupMenu(hit ui.SidebarHit, x, y int) (tea.Model, tea.Cmd) {
 func (m Model) executeGroupAction(action, group string) (tea.Model, tea.Cmd) {
 	m.mode = ModeList
 	m.statusbar.SetMode(ModeList.String())
+	if agent, ok := strings.CutPrefix(action, ui.NewInGroupAction+":"); ok {
+		return m.createNewSessionWith(agent)
+	}
 	switch action {
 	case "rename_group":
 		return m.startRenameGroup(group)
-	case "new_in_group":
+	case ui.NewInGroupAction:
 		return m.createNewSession()
 	case "pin_group":
 		return m.toggleGroupPin(group)

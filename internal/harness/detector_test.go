@@ -2,6 +2,8 @@ package harness
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -230,5 +232,46 @@ func TestDetectSkipsOwnPane(t *testing.T) {
 				t.Fatalf("Detect = %d sessions (%+v), want only %%1", len(got), got)
 			}
 		})
+	}
+}
+
+// rawTextHarness reports names holding terminal escape sequences, as a transcript can.
+type rawTextHarness struct {
+	coreHarness
+	act *session.SessionActivity
+}
+
+const oscCopy = "\x1b]52;c;ZXZpbA==\a"
+
+func (f *rawTextHarness) Enrich(s *session.Session) {
+	s.ID, s.DisplayName, s.Summary, s.Model = "id", "name"+oscCopy, "fix \x1b[2J it", "m"+oscCopy
+}
+func (f *rawTextHarness) LoadActivity(*session.Session) (*session.SessionActivity, error) {
+	return f.act, nil
+}
+
+func TestSessionTextIsSafeToPrint(t *testing.T) {
+	h := &rawTextHarness{
+		coreHarness: coreHarness{name: "pi", procs: map[string]bool{"pi": true}},
+		act: &session.SessionActivity{Tool: "tool" + oscCopy, Target: "scout" + oscCopy,
+			AgentRuns: []session.AgentRun{{Name: "scout" + oscCopy, Detail: "x"}},
+			Workflows: []session.WorkflowRun{{Name: "flow" + oscCopy, Agents: []string{"a" + oscCopy}}}},
+	}
+	tree := session.NewProcessTree([]session.Proc{{PID: 10, PPID: 1, Name: "pi"}})
+	panes := &fakePanes{panes: []tmux.PaneInfo{{SessionName: "s", Target: "s:1.0", CurrentCommand: "pi", PID: 10}}}
+	got, err := newTestDetector(panes, tree, h).Detect()
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Detect = %v, %v", got, err)
+	}
+	ap, _ := AsActivity(h)
+	act, _ := ap.LoadActivity(got[0])
+	if all := fmt.Sprintf("%+v %+v", *got[0], *act); strings.ContainsAny(all, "\x1b\a") {
+		t.Errorf("escape sequences left in %q", all)
+	}
+	if got[0].DisplayName != "name]52;c;ZXZpbA==" || act.AgentRuns[0].Detail != "x" {
+		t.Errorf("name %q, runs %+v", got[0].DisplayName, act.AgentRuns)
+	}
+	if h.act.AgentRuns[0].Name != "scout"+oscCopy || h.act.Workflows[0].Agents[0] != "a"+oscCopy {
+		t.Error("the provider's own activity, which it may cache, was changed")
 	}
 }

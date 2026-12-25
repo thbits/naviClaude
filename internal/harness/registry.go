@@ -7,6 +7,7 @@ import "github.com/thbits/naviClaude/internal/session"
 type Registry struct {
 	list   []Harness
 	byName map[string]Harness
+	def    int // index into list of the default harness
 }
 
 // NewRegistry builds a registry; it panics on no harnesses or duplicate names
@@ -37,7 +38,18 @@ func (r *Registry) Get(name string) (Harness, bool) {
 }
 
 // Default is the harness used for new sessions and unstamped sessions.
-func (r *Registry) Default() Harness { return r.list[0] }
+func (r *Registry) Default() Harness { return r.list[r.def] }
+
+// SetDefault makes the named harness the default; it reports false for an unknown name.
+func (r *Registry) SetDefault(name string) bool {
+	for i, h := range r.list {
+		if h.Info().Name == name {
+			r.def = i
+			return true
+		}
+	}
+	return false
+}
 
 // For returns the harness owning s; an empty Harness field resolves to Default.
 func (r *Registry) For(s *session.Session) (Harness, bool) {

@@ -242,7 +242,7 @@ func TestProjectLabels(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := projectLabels(tt.cwds, home)
+			got := stats.ProjectLabels(tt.cwds, home)
 			for cwd, want := range tt.want {
 				if got[cwd] != want {
 					t.Errorf("label(%q) = %q, want %q", cwd, got[cwd], want)

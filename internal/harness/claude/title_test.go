@@ -10,9 +10,9 @@ func TestResolveTitle(t *testing.T) {
 		aiTitle    string
 		want       string
 	}{
-		{"derived name yields to aiTitle", "tomhalo-fe", "derived", "Configure Hindsight", "Configure Hindsight"},
+		{"derived name yields to aiTitle", "me-fe", "derived", "Configure Hindsight", "Configure Hindsight"},
 		{"non-derived name wins over aiTitle", "my-name", "user", "Configure Hindsight", "my-name"},
-		{"derived name with no aiTitle stays", "tomhalo-fe", "derived", "", "tomhalo-fe"},
+		{"derived name with no aiTitle stays", "me-fe", "derived", "", "me-fe"},
 		{"empty meta with aiTitle uses aiTitle", "", "", "Closed session title", "Closed session title"},
 		{"all empty yields empty", "", "", "", ""},
 	}

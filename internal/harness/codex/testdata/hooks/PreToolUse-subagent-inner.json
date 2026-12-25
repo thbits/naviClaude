@@ -1,0 +1,16 @@
+{
+ "session_id": "01a2a9a1-8d7b-7f00-8ea3-9878e041fb43",
+ "turn_id": "01a2a9a1-aad9-76f3-a3a1-07bccdc5c2ef",
+ "agent_id": "01a2a9a1-a863-7942-9327-9924e1ba7330",
+ "agent_type": "default",
+ "transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-57-54-01a2a9a1-a863-7942-9327-9924e1ba7330.jsonl",
+ "cwd": "/Users/me/work/app",
+ "hook_event_name": "PreToolUse",
+ "model": "gpt-6.2-astra",
+ "permission_mode": "default",
+ "tool_name": "Bash",
+ "tool_input": {
+  "command": "echo sub"
+ },
+ "tool_use_id": "exec-da981cd9-3c56-446b-a1a7-d62835ee2c8c"
+}

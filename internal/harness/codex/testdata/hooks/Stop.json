@@ -1,0 +1,11 @@
+{
+ "session_id": "01a2a99b-7280-71b1-a7c5-65c7e1e8f9dc",
+ "turn_id": "01a2a99b-bd8c-7421-9def-69c2764d9b57",
+ "transcript_path": "/Users/me/.codex/sessions/2026/12/24/rollout-2026-12-24T21-51-07-01a2a99b-7280-71b1-a7c5-65c7e1e8f9dc.jsonl",
+ "cwd": "/Users/me/work/app",
+ "hook_event_name": "Stop",
+ "model": "gpt-6.2-astra",
+ "permission_mode": "default",
+ "stop_hook_active": false,
+ "last_assistant_message": "done"
+}

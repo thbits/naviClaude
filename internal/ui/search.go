@@ -21,6 +21,7 @@ type SearchModel struct {
 	active   bool
 	width    int
 	height   int
+	agents   AgentTags // agent names to match, set only when several are in use
 }
 
 // nameSource searches only project names (higher weight).
@@ -55,6 +56,13 @@ func NewSearch() SearchModel {
 	ti.CharLimit = 128
 	return SearchModel{
 		input: ti,
+	}
+}
+
+// SetAgents makes sessions searchable by agent name; it is a no-op with one agent.
+func (m *SearchModel) SetAgents(tags AgentTags) {
+	if tags.mixed() {
+		m.agents = tags
 	}
 }
 
@@ -168,9 +176,9 @@ func (m *SearchModel) runSearch() {
 		}
 	}
 
-	// Substring match on other fields: CWD, git branch, tmux session name.
+	// Substring match on other fields: CWD, git branch, tmux session name, agent.
 	for i, sess := range m.sessions {
-		fields := []string{sess.CWD, sess.GitBranch, sess.TmuxSession}
+		fields := []string{sess.CWD, sess.GitBranch, sess.TmuxSession, m.agents.label(sess)}
 		for _, f := range fields {
 			if f != "" && strings.Contains(strings.ToLower(f), lower) {
 				s := 500

@@ -64,6 +64,8 @@ type Config struct {
 	ThemeLight         string        `yaml:"theme_light"`            // theme while the OS is light (default "catppuccin-latte")
 	ThemeDark          string        `yaml:"theme_dark"`             // theme while the OS is dark; empty uses theme
 	ClaudeCommand      string        `yaml:"claude_command"`         // command to start Claude in new sessions (default "claude")
+	DefaultHarness     string        `yaml:"default_harness"`        // agent for new sessions: "claude" (default), "codex" or "pi"
+	Harnesses          Harnesses     `yaml:"harnesses"`              // the agents besides Claude Code
 	WindowName         string        `yaml:"window_name"`            // tmux window name for new/resumed sessions; {project} and {harness} expand (default "{project}")
 	NewSessionDir      string        `yaml:"new_session_dir"`        // working directory for new tmux sessions (default "~")
 	GroupSortOrder     string        `yaml:"group_sort_order"`       // "name" (alphabetical, default), "activity" or "manual" (dragged order)
@@ -76,6 +78,33 @@ type Config struct {
 	RememberGroupState bool          `yaml:"remember_group_state"`   // restore manually-toggled group open/closed state on startup (default true)
 	RestoreSessions    bool          `yaml:"restore_sessions"`       // resume sessions killed by a tmux restart on the next launch (default true)
 	Notifications      Notifications `yaml:"notifications"`
+}
+
+// Harnesses configures the agent CLIs besides Claude Code.
+type Harnesses struct {
+	Codex HarnessSettings `yaml:"codex"`
+	Pi    HarnessSettings `yaml:"pi"`
+}
+
+// HarnessSettings configures one agent CLI.
+type HarnessSettings struct {
+	Enabled      string   `yaml:"enabled"`       // "auto" (default: its state directory or command exists), "true" or "false"
+	Command      string   `yaml:"command"`       // command that starts a new session
+	ProcessNames []string `yaml:"process_names"` // process names that mark a pane as running it
+}
+
+// fillHarness replaces empty settings with the defaults d.
+func fillHarness(h, d HarnessSettings) HarnessSettings {
+	if h.Enabled == "" {
+		h.Enabled = d.Enabled
+	}
+	if h.Command == "" {
+		h.Command = d.Command
+	}
+	if len(h.ProcessNames) == 0 {
+		h.ProcessNames = d.ProcessNames
+	}
+	return h
 }
 
 // Notifications configures the Claude Code hooks. A sound is any file afplay can
@@ -161,6 +190,11 @@ func DefaultConfig() Config {
 		Theme:              "tokyo-night",
 		ThemeLight:         "catppuccin-latte",
 		ClaudeCommand:      "claude",
+		DefaultHarness:     "claude",
+		Harnesses: Harnesses{
+			Codex: HarnessSettings{Enabled: "auto", Command: "codex", ProcessNames: []string{"codex"}},
+			Pi:    HarnessSettings{Enabled: "auto", Command: "pi", ProcessNames: []string{"pi"}},
+		},
 		WindowName:         "{project}",
 		GroupSortOrder:     "name",
 		SessionSortOrder:   "name",
@@ -309,6 +343,11 @@ func sanitizeConfig(cfg *Config) {
 	if cfg.ClaudeCommand == "" {
 		cfg.ClaudeCommand = d.ClaudeCommand
 	}
+	if cfg.DefaultHarness == "" {
+		cfg.DefaultHarness = d.DefaultHarness
+	}
+	cfg.Harnesses.Codex = fillHarness(cfg.Harnesses.Codex, d.Harnesses.Codex)
+	cfg.Harnesses.Pi = fillHarness(cfg.Harnesses.Pi, d.Harnesses.Pi)
 
 	// RefreshInterval must parse as a time.Duration; otherwise fall back.
 	if _, err := time.ParseDuration(cfg.RefreshInterval); err != nil {

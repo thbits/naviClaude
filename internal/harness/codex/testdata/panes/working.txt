@@ -1,0 +1,12 @@
+  >_ OpenAI Codex (v0.180.0)
+     /Users/me/work/app
+
+› Run the shell command: sleep 6; echo hi. Then reply with just done.
+
+• Working (1s • esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2 Astra default · /Users/me/work/app · Run the shell command: sleep 6; echo hi. Then reply with ju…
+  ← for agents · ? for shortcuts

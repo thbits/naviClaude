@@ -1,0 +1,50 @@
+   scout Run bash `sleep 30` then reply A.
+   scout Run bash `sleep 40` then reply B.
+ Invalid parameters. Provide exactly one mode.
+ Available agents: planner (user), reviewer (user), scout (user), worker (user)
+
+
+
+ subagent parallel (2 tasks) [user]
+   scout Run bash `sleep 30` then reply A.
+   scout Run bash `sleep 40` then reply B.
+ ✓ parallel 2/2 tasks
+
+ ─── scout ✓
+ → $ sleep 30
+ A
+
+ ─── scout ✓
+ → $ sleep 40
+ B
+
+ Total: 4 turns ↑12 ↓58 R2.8k W2.9k
+ (Ctrl+O to expand)
+
+
+ done
+
+ Resumed session
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Session Tree
+  ↑/↓ move · ←/→ page · option+←/→ branch · ctrl+x copy · shift+l label · shift+t label time · filters ctrl+d/t/u/l/a · cycle ctrl+o/shift+ctrl+o
+  Type to search:
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  • [system]
+  • user: Do exactly: 1) bash: sleep 25  2) write b.txt with 3 short lines 3) edit b.txt changing line 2. Then say done.
+  • [bash: sleep 25]
+  • [write: b.txt]
+  • [edit: b.txt]
+  • assistant: done
+  • user: Use the subagent tool with tasks (parallel): two tasks, both agent scout. Task 1: run bash `sleep 30` then reply A. Task 2: run bash `sleep 40` then reply B. Nothing else
+  • [subagent: {"agent":"scout","task":"Run bash `sleep...]
+  • [subagent: {"agent":"","task":"","tasks":[{"agent":...]
+› • assistant: done
+  (10/10)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+/Users/me/work (master) • alpha run
+↑21 ↓381 R9.4k W2.0k CH91.2% 0.2%/1.0M (auto)                                                                                                                 gpt-6.2-astra • medium

@@ -198,9 +198,9 @@ func TestResolveTitle(t *testing.T) {
 		aiTitle    string
 		want       string
 	}{
-		{"derived name yields to aiTitle", "tomhalo-fe", "derived", "Configure Hindsight", "Configure Hindsight"},
+		{"derived name yields to aiTitle", "me-fe", "derived", "Configure Hindsight", "Configure Hindsight"},
 		{"non-derived name wins over aiTitle", "my-name", "user", "Configure Hindsight", "my-name"},
-		{"derived name with no aiTitle stays", "tomhalo-fe", "derived", "", "tomhalo-fe"},
+		{"derived name with no aiTitle stays", "me-fe", "derived", "", "me-fe"},
 		{"empty meta with aiTitle uses aiTitle", "", "", "Closed session title", "Closed session title"},
 		{"all empty yields empty", "", "", "", ""},
 	}
@@ -640,7 +640,7 @@ Expected: clean build.
 - [ ] **Step 3: Manual check against a real session**
 
 Run naviClaude in tmux. A live session whose `~/.claude/sessions/<pid>.json` has
-`"nameSource":"derived"` (e.g. `tomhalo-fe`) must now show its real title from the
+`"nameSource":"derived"` (e.g. `me-fe`) must now show its real title from the
 transcript (e.g. `Configure Hindsight memory with local Postgres`) within ~1s,
 and the title must update if it changes mid-session.
 

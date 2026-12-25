@@ -39,7 +39,12 @@ type Harness struct {
 	metaCache map[metaKey]*transcriptMeta // transcript state, rescanned incrementally on change
 }
 
-var _ harness.Harness = (*Harness)(nil)
+var (
+	_ harness.Harness       = (*Harness)(nil)
+	_ harness.HookParser    = (*Harness)(nil)
+	_ harness.StateProvider = (*Harness)(nil)
+	_ harness.Integration   = (*Harness)(nil)
+)
 
 // New creates a Claude harness.
 func New(o Options) *Harness {
