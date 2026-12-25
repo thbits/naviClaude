@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,8 +30,16 @@ type ViewState struct {
 type ViewStateStore struct {
 	path    string
 	mu      sync.RWMutex
-	state   ViewState
+	state   ViewState // as loaded or last saved; what an instance changed is measured from it
+	policy  LayoutPolicy
 	loadErr error
+}
+
+// LayoutPolicy says how pins, group order and open groups combine when another
+// naviClaude instance changed them too. The zero value merges, newest change first.
+type LayoutPolicy struct {
+	Replace   bool // keep one instance's version whole instead of merging the two
+	FirstWins bool // on a clash the version already saved stays, not the newer one
 }
 
 // NewViewStateStore creates a store that reads/writes to path. If path is empty,
@@ -68,12 +77,164 @@ func (s *ViewStateStore) Get() ViewState {
 	return out
 }
 
-// Save replaces the stored state and persists it to disk.
+// SetPolicy sets how changes combine with those of another instance.
+func (s *ViewStateStore) SetPolicy(p LayoutPolicy) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.policy = p
+}
+
+// Save persists the state at quit, on top of what other instances saved meanwhile.
 func (s *ViewStateStore) Save(vs ViewState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.state = vs
-	return s.save()
+	defer s.lockFile()()
+	disk := s.onDisk()
+	// SaveLayout already saved every pin and drag; what is left is a pin that
+	// moved from its pane to the session's ID, which never overrules anyone.
+	next, _ := mergeLayout(s.state, disk, vs, LayoutPolicy{})
+	next.CollapsedGroups = mergeGroups(s.state.CollapsedGroups, disk.CollapsedGroups, vs.CollapsedGroups, s.policy)
+	next.LastSessionID = vs.LastSessionID
+	if err := s.save(next); err != nil {
+		return err
+	}
+	s.state = next
+	return nil
+}
+
+// SaveLayout persists vs's pins and group order and returns the combined result.
+// yielded reports that another instance's version was kept over a change in vs.
+func (s *ViewStateStore) SaveLayout(vs ViewState) (saved ViewState, yielded bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	defer s.lockFile()()
+	next, yielded := mergeLayout(s.state, s.onDisk(), vs, s.policy)
+	if err := s.save(next); err != nil {
+		return vs, false, err
+	}
+	// The other fields stay as loaded: this instance has not taken them over.
+	s.state.setLayout(next)
+	return next, yielded, nil
+}
+
+// lockFile keeps other instances out until the returned func runs. Some network
+// homes can't lock a directory; saving still has to work there.
+func (s *ViewStateStore) lockFile() func() {
+	if s.path != "" {
+		if unlock, err := lockDir(filepath.Dir(s.path)); err == nil {
+			return unlock
+		}
+	}
+	return func() {}
+}
+
+// onDisk is the file as it is now, or the last known state when it is missing or broken.
+func (s *ViewStateStore) onDisk() ViewState {
+	var vs ViewState
+	data, err := os.ReadFile(s.path)
+	if err != nil || json.Unmarshal(data, &vs) != nil {
+		return s.state
+	}
+	return vs
+}
+
+func (vs *ViewState) setLayout(from ViewState) {
+	vs.GroupOrder = slices.Clone(from.GroupOrder)
+	vs.Pinned = slices.Clone(from.Pinned)
+	vs.PinnedGroups = slices.Clone(from.PinnedGroups)
+}
+
+func sameLayout(a, b ViewState) bool {
+	return slices.Equal(a.GroupOrder, b.GroupOrder) && slices.Equal(a.Pinned, b.Pinned) && slices.Equal(a.PinnedGroups, b.PinnedGroups)
+}
+
+// mergeLayout returns disk with the pins and group order of mine worked in; base
+// is what mine started from. yielded reports a change in mine that lost to disk.
+func mergeLayout(base, disk, mine ViewState, p LayoutPolicy) (out ViewState, yielded bool) {
+	out = disk
+	if p.Replace {
+		if sameLayout(mine, base) {
+			return out, false
+		}
+		if p.FirstWins && !sameLayout(disk, base) {
+			return out, !sameLayout(mine, disk)
+		}
+		out.setLayout(mine)
+		return out, false
+	}
+	out.Pinned = mergeSet(base.Pinned, disk.Pinned, mine.Pinned)
+	out.PinnedGroups = mergeSet(base.PinnedGroups, disk.PinnedGroups, mine.PinnedGroups)
+	out.GroupOrder, yielded = mergeOrder(base.GroupOrder, disk.GroupOrder, mine.GroupOrder, p.FirstWins)
+	return out, yielded
+}
+
+// mergeSet applies what mine added to and removed from base onto disk. Two
+// instances can't clash here: both can only have made the same change.
+func mergeSet(base, disk, mine []string) []string {
+	var out []string
+	for _, k := range disk {
+		if slices.Contains(mine, k) || !slices.Contains(base, k) {
+			out = append(out, k)
+		}
+	}
+	for _, k := range mine {
+		if !slices.Contains(base, k) && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// mergeOrder picks the order of the side that changed it. When both did, one wins
+// and groups only the other one knows follow at the end.
+func mergeOrder(base, disk, mine []string, firstWins bool) (out []string, yielded bool) {
+	if slices.Equal(mine, base) || slices.Equal(mine, disk) {
+		return slices.Clone(disk), false
+	}
+	if slices.Equal(disk, base) {
+		return slices.Clone(mine), false
+	}
+	win, lose := mine, disk
+	if firstWins {
+		win, lose = disk, mine
+	}
+	out = slices.Clone(win)
+	for _, n := range lose {
+		if !slices.Contains(out, n) && !slices.Contains(base, n) {
+			out = append(out, n)
+		}
+	}
+	return out, firstWins
+}
+
+// mergeGroups combines the open/closed groups the way mergeLayout does the layout.
+func mergeGroups(base, disk, mine map[string]bool, p LayoutPolicy) map[string]bool {
+	if p.Replace {
+		if maps.Equal(mine, base) || (p.FirstWins && !maps.Equal(disk, base)) {
+			return maps.Clone(disk)
+		}
+		return maps.Clone(mine)
+	}
+	out := make(map[string]bool, len(disk))
+	maps.Copy(out, disk)
+	differs := func(a, b map[string]bool, k string) bool {
+		va, oka := a[k]
+		vb, okb := b[k]
+		return va != vb || oka != okb
+	}
+	for _, side := range []map[string]bool{base, mine} {
+		for k := range side {
+			if !differs(mine, base, k) || (p.FirstWins && differs(disk, base, k)) {
+				continue
+			}
+			if v, ok := mine[k]; ok {
+				out[k] = v
+			} else {
+				delete(out, k)
+			}
+		}
+	}
+	return out
 }
 
 // LoadErr returns the error (if any) from the most recent load attempt. It is
@@ -100,7 +261,7 @@ func (s *ViewStateStore) load() {
 
 // save writes the state atomically: serialize to a temp file in the target's
 // directory, then os.Rename over the target. Callers hold s.mu.
-func (s *ViewStateStore) save() error {
+func (s *ViewStateStore) save(vs ViewState) error {
 	if s.path == "" {
 		return nil
 	}
@@ -108,7 +269,7 @@ func (s *ViewStateStore) save() error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(s.state, "", "  ")
+	data, err := json.MarshalIndent(vs, "", "  ")
 	if err != nil {
 		return err
 	}
