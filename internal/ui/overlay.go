@@ -67,6 +67,14 @@ func PlaceOverlayAt(bg, fg string, x, y int) string {
 			left += strings.Repeat(" ", pad)
 		}
 
+		// A wide rune straddling the right edge is kept whole, one column too many:
+		// drop it and blank the cell it leaves.
+		rightW := max(lipgloss.Width(bgLine)-startX-fgW, 0)
+		if ansi.StringWidth(right) > rightW {
+			right = ansi.TruncateLeft(bgLine, startX+fgW+1, "")
+			right = strings.Repeat(" ", max(rightW-ansi.StringWidth(right), 0)) + right
+		}
+
 		bgLines[bgRow] = left + fgLine + right
 	}
 

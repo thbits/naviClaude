@@ -268,6 +268,21 @@ func TestActivityFromSessionFileWithoutExtension(t *testing.T) {
 	}
 }
 
+// Subagents of a killed Pi died with it: resuming the session does not bring them back.
+func TestActivityDropsCallsOfAnEarlierProcess(t *testing.T) {
+	e := newTestEnv(t)
+	s := &session.Session{PID: 4242, SessionFile: e.putSession(t, treeFixture, treeCWD, 16)}
+	m, _ := e.h.files.meta(s.SessionFile)
+	e.started[4242] = m.lastTS.Add(time.Minute)
+	if act, err := e.h.LoadActivity(s); err != nil || act.Agents != 0 || act.Tool != "" || !act.TurnEnded {
+		t.Errorf("process started after the calls: %+v, %v", act, err)
+	}
+	e.started[4242] = m.lastTS.Add(-time.Minute)
+	if act, err := e.h.LoadActivity(s); err != nil || act.Agents != 2 || act.TurnEnded {
+		t.Errorf("process that made the calls: %+v, %v", act, err)
+	}
+}
+
 func TestMetricsAndContextLimit(t *testing.T) {
 	e := newTestEnv(t)
 	path := e.putSession(t, treeFixture, treeCWD, 12)

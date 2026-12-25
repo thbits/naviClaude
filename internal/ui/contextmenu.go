@@ -24,6 +24,7 @@ type ContextMenuModel struct {
 	visible      bool
 	x, y         int
 	cursor       int
+	top          int // first item drawn, when the terminal is too short for all
 	items        []MenuItem
 	session      *session.Session
 	group        string // tmux session the menu is for when opened on a group header
@@ -45,6 +46,7 @@ func (m *ContextMenuModel) Show(x, y int, s *session.Session, caps MenuCaps) {
 	m.cursor = 0
 	m.items = m.buildItems(s, caps)
 	m.skipSeparators(1) // ensure cursor is on a real item
+	m.scroll()
 }
 
 // MenuAgent is an agent a new session can be started with.
@@ -90,6 +92,20 @@ func (m *ContextMenuModel) ShowGroup(x, y int, name string, collapsed, pinned bo
 		MenuItem{IsSep: true},
 		MenuItem{Label: toggle, Shortcut: "Enter", Action: "toggle_group"},
 	)
+	m.scroll()
+}
+
+// visibleRows is how many items fit in the terminal inside the menu's border.
+func (m ContextMenuModel) visibleRows() int {
+	if m.termH <= 0 {
+		return len(m.items)
+	}
+	return min(max(m.termH-2, 1), len(m.items))
+}
+
+// scroll keeps the highlighted item on screen.
+func (m *ContextMenuModel) scroll() {
+	m.top = scrollTop(m.top, m.cursor, m.visibleRows(), len(m.items))
 }
 
 // Group returns the tmux session a group-header menu was opened for, or "".
@@ -101,6 +117,7 @@ func (m *ContextMenuModel) Group() string {
 func (m *ContextMenuModel) SetTermSize(w, h int) {
 	m.termW = w
 	m.termH = h
+	m.scroll()
 }
 
 // Hide closes the context menu.
@@ -147,8 +164,10 @@ func (m ContextMenuModel) Update(msg tea.Msg) (ContextMenuModel, tea.Cmd) {
 		switch msg.String() {
 		case "j", "down":
 			m.moveCursor(1)
+			m.scroll()
 		case "k", "up":
 			m.moveCursor(-1)
+			m.scroll()
 		case "enter":
 			// The main app reads SelectedAction().
 			return m, nil
@@ -298,7 +317,8 @@ func (m ContextMenuModel) renderBox() string {
 		}
 	}
 
-	for i, item := range m.items {
+	for i := m.top; i < m.top+m.visibleRows(); i++ {
+		item := m.items[i]
 		if item.IsSep {
 			sep := styles.ContextMenuSep.Render(strings.Repeat("\u2500", maxWidth+2))
 			rows = append(rows, sep)
@@ -380,7 +400,7 @@ func (m ContextMenuModel) ItemAt(px, py int) (int, bool) {
 	if !InRect(px, py, x+1, y+1, w-2, h-2) {
 		return 0, false
 	}
-	idx := py - y - 1
+	idx := m.top + py - y - 1
 	if idx < 0 || idx >= len(m.items) || m.items[idx].IsSep {
 		return 0, false
 	}
@@ -391,6 +411,7 @@ func (m ContextMenuModel) ItemAt(px, py int) (int, bool) {
 func (m *ContextMenuModel) SetCursor(idx int) {
 	if idx >= 0 && idx < len(m.items) && !m.items[idx].IsSep {
 		m.cursor = idx
+		m.scroll()
 	}
 }
 

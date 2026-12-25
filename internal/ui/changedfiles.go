@@ -227,10 +227,10 @@ func (m ChangedFilesModel) renderStats(f session.ChangedFile, dim bool) string {
 func (m ChangedFilesModel) relPath(path string) string {
 	if m.cwd != "" {
 		if rel, err := filepath.Rel(m.cwd, path); err == nil && !strings.HasPrefix(rel, "..") {
-			return rel
+			return plainText(rel)
 		}
 	}
-	return filepath.Base(path)
+	return plainText(filepath.Base(path))
 }
 
 // View renders the panel: a header plus the scrollable file list (or an empty

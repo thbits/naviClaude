@@ -132,10 +132,7 @@ func stateDirs(name string) []string {
 		}
 		return []string{filepath.Join(home, ".codex")}
 	case pi.Name:
-		if dir := os.Getenv("PI_CODING_AGENT_DIR"); dir != "" {
-			return []string{dir}
-		}
-		return []string{filepath.Join(home, ".pi", "agent")}
+		return []string{pi.AgentDir()}
 	}
 	return nil
 }

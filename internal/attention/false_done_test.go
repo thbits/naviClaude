@@ -1,52 +1,43 @@
 package attention
 
 import (
-	"os"
-	"path/filepath"
-	"strconv"
+	"strings"
 	"testing"
 
-	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/harness"
 )
 
-// writeLiveSession registers this test process as an interactive claude for sessionID.
-func writeLiveSession(t *testing.T, sessionID, entrypoint string) {
-	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	dir := filepath.Join(home, ".claude", "sessions")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	pid := strconv.Itoa(os.Getpid())
-	body := `{"pid":` + pid + `,"sessionId":"` + sessionID + `","kind":"interactive","entrypoint":"` + entrypoint + `","status":"idle"}`
-	if err := os.WriteFile(filepath.Join(dir, pid+".json"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A `claude -p` run from a busy session's Bash tool fires its own Stop with the
-// parent's TMUX_PANE; it must not mark the parent done mid-turn.
+// A `claude -p` run from a busy session's Bash tool fires its own hooks with the
+// parent's TMUX_PANE; they must not touch the parent's pane mid-turn.
 func TestHeadlessChildStopDoesNotMarkParentDone(t *testing.T) {
-	te := newTestEngine(func() harness.LiveState { return harness.LiveState{Status: "idle", UpdatedAt: 3} })
-	te.nested = true
-	te.fake.focused = false
-	te.fake.panes["%1"].opts[optBusy] = "parent-turn"
-	te.syncWindow("@1")
+	tm := privateTmux(t)
+	tm("-f", "/dev/null", "new-session", "-d", "-s", "s", "sleep 60")
+	pane := tm("display-message", "-p", "-t", "s:0.0", "#{pane_id}")
+	tm("set-option", "-p", "-t", pane, optBusy, "parent-turn")
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("TMUX", tm("display-message", "-p", "#{socket_path}")+",0,0")
+	t.Setenv("TMUX_PANE", pane)
+	started := captureWatchers(t)
+	busy := func() string { return tm("show-options", "-pqv", "-t", pane, optBusy) }
 
-	te.Raise(KindDone, "%1", "child")
-	te.Busy("%1", "child")
-	te.End("%1")
+	h := &fakeHarness{name: "claude"}
+	for _, kind := range []Kind{KindDone, KindAttention, KindBusy, KindClear} {
+		h.event = harness.HookEvent{Kind: kind, SessionID: "child", Headless: true}
+		if err := RunHook(h, strings.NewReader("{}")); err != nil {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	if len(*started) != 0 || busy() != "parent-turn" {
+		t.Errorf("headless child started %v, parent busy = %q", *started, busy())
+	}
 
-	if len(te.played) != 0 {
-		t.Errorf("headless child rang %v", te.played)
-	}
-	if a, b := te.fake.panes["%1"].opts[optAttn], te.fake.panes["%1"].opts[optBusy]; a != "" || b != "parent-turn" {
-		t.Errorf("parent pane attn=%q busy=%q, want no attention and its own turn kept", a, b)
-	}
-	if got := te.fake.windowName(); got != markedName("cc", config.DefaultConfig().Notifications.BusyMarker) {
-		t.Errorf("window = %q, want the parent's busy marker", got)
+	// The same events of the session itself do act on the pane.
+	h.event = harness.HookEvent{Kind: KindDone, SessionID: "sid"}
+	_ = RunHook(h, strings.NewReader("{}"))
+	h.event.Kind = KindClear
+	_ = RunHook(h, strings.NewReader("{}"))
+	if len(*started) != 1 || busy() != "" {
+		t.Errorf("own events started %v, busy = %q", *started, busy())
 	}
 }
 

@@ -1,7 +1,12 @@
 package codex
 
 import (
+	"bytes"
+	"encoding/gob"
+	"os"
+	"path/filepath"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,5 +107,140 @@ func TestUsageTokensSplitCacheFromInput(t *testing.T) {
 	}
 	if got != (stats.Tokens{Input: 24, Output: 33, CacheRead: 100, CacheWrite: 10800}) {
 		t.Errorf("tokens = %+v", got)
+	}
+}
+
+// cachedHarness is a new process that keeps its usage summaries in cache.
+func cachedHarness(home, cache string) *Harness {
+	h := New(Options{Home: home})
+	h.statsPath = cache
+	return h
+}
+
+func TestStatsCacheSurvivesTheProcess(t *testing.T) {
+	_, home := newHome(t)
+	cache := filepath.Join(t.TempDir(), "naviclaude", "codex-stats.gob")
+	want, _ := cachedHarness(home, cache).ComputeStats(0, "all")
+
+	// Same size and mtime: a new process must answer from the cache, not from the file.
+	path := rolloutOf(t, home, idFresh)
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), len(good)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, fi.ModTime(), fi.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := cachedHarness(home, cache).ComputeStats(0, "all"); !reflect.DeepEqual(got, want) {
+		t.Errorf("from the cache: %+v, want %+v", got, want)
+	}
+
+	// An append is read from where the last read stopped: the garbage before it stays unread.
+	h := cachedHarness(home, cache)
+	h.loadStats()
+	h.stats[path].tail = hashTail(t, path, h.stats[path].offset)
+	appendLine(t, path, `{"timestamp":"2026-12-24T21:40:00.000Z","ordinal":30,"type":"token_usage_record","payload":{"model":"gpt-6.2-astra","usage":{"input_tokens":5,"cached_input_tokens":0,"output_tokens":7,"total_tokens":12}}}`)
+	got, _ := h.ComputeStats(0, "all")
+	if got.Prompts != want.Prompts || got.Tokens.Output != want.Tokens.Output+7 || got.Tokens.Input != want.Tokens.Input+5 {
+		t.Errorf("after an append: prompts %d tokens %+v, want %+v plus 5 and 7", got.Prompts, got.Tokens, want.Tokens)
+	}
+}
+
+func hashTail(t *testing.T, path string, offset int64) uint64 {
+	t.Helper()
+	sum, ok := tailHash(path, offset)
+	if !ok {
+		t.Fatalf("no tail of %s at %d", path, offset)
+	}
+	return sum
+}
+
+func TestStatsCacheRereadsAReplacedRollout(t *testing.T) {
+	_, home := newHome(t)
+	cache := filepath.Join(t.TempDir(), "codex-stats.gob")
+	want, _ := cachedHarness(home, cache).ComputeStats(0, "all")
+	path := rolloutOf(t, home, idFresh)
+	other, err := os.ReadFile(rolloutOf(t, home, idPatch))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, other, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fresh, _ := New(Options{Home: home}).ComputeStats(0, "all")
+	got, _ := cachedHarness(home, cache).ComputeStats(0, "all")
+	if !reflect.DeepEqual(got, fresh) || reflect.DeepEqual(got, want) {
+		t.Errorf("after a replace: %+v, want %+v", got, fresh)
+	}
+}
+
+func TestStatsCacheIgnoresWhatItCannotUse(t *testing.T) {
+	_, home := newHome(t)
+	want, _ := New(Options{Home: home}).ComputeStats(0, "all")
+	encode := func(f statsCacheFile) []byte {
+		var b bytes.Buffer
+		if err := gob.NewEncoder(&b).Encode(f); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	wrong := map[string]cachedUsage{}
+	for _, f := range listRollouts(home, true) {
+		fi, err := os.Stat(f.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrong[f.path] = cachedUsage{Size: fi.Size(), ModTime: fi.ModTime().UnixNano(), Main: true, Thread: f.id}
+	}
+	for name, data := range map[string][]byte{
+		"corrupt":       []byte("not a gob"),
+		"empty":         nil,
+		"other version": encode(statsCacheFile{Version: statsCacheVersion + 1, Zone: zoneKey(), Files: wrong}),
+		"other zone":    encode(statsCacheFile{Version: statsCacheVersion, Zone: "elsewhere", Files: wrong}),
+	} {
+		cache := filepath.Join(t.TempDir(), "codex-stats.gob")
+		if err := os.WriteFile(cache, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := cachedHarness(home, cache).ComputeStats(0, "all"); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %+v, %v, want %+v", name, got, err, want)
+		}
+		if h := cachedHarness(home, cache); len(h.readStatsCache()) == 0 {
+			t.Errorf("%s: the cache was not replaced", name)
+		}
+	}
+}
+
+func TestStatsCacheConcurrentProcesses(t *testing.T) {
+	_, home := newHome(t)
+	cache := filepath.Join(t.TempDir(), "codex-stats.gob")
+	want, _ := New(Options{Home: home}).ComputeStats(0, "all")
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if got, err := cachedHarness(home, cache).ComputeStats(0, "all"); err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("%+v, %v", got, err)
+			}
+		})
+	}
+	wg.Wait()
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(cache), "*.tmp")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
+
+// Only the real Codex home is cached on disk, so a test home never writes to the user's cache.
+func TestStatsCachePath(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", "")
+	if p := New(Options{}).statsPath; filepath.Base(p) != "codex-stats.gob" {
+		t.Errorf("default path = %q", p)
+	}
+	if p := New(Options{Home: "/x"}).statsPath; p != "" {
+		t.Errorf("explicit home: path = %q", p)
 	}
 }

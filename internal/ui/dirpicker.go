@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -51,17 +53,19 @@ type DirPickerModel struct {
 	agentSwitch bool   // several agents can start here, so the footer names the key that cycles them
 	homeDir     string // cached on Show so displayPath doesn't stat $HOME per row/frame
 
-	zoxideFn   func() []string       // frecent dirs; default queries zoxide
-	listDirsFn func(string) []string // subdirs of a base; default reads the FS
-	walkFn     func(root string, depth int) []string
+	zoxideFn   func() []string                       // frecent dirs; default queries zoxide
+	listDirsFn func(string) []string                 // subdirs of a base; default reads the FS
+	walkFn     func(root string, depth int) []string // set by tests; nil walks the disk
+
+	// Stop the walks still running for a base or a Show the user has left.
+	cancelBaseWalk context.CancelFunc
+	cancelHomeWalk context.CancelFunc
 }
 
 // NewDirPicker creates a DirPickerModel wired to the real zoxide and filesystem.
 func NewDirPicker() DirPickerModel {
 	ti := textinput.New()
 	ti.Prompt = "> "
-	ti.PromptStyle = styles.SearchPrompt
-	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
 	ti.Placeholder = "filter or navigate (->/<-) ..."
 	ti.CharLimit = 256
 	return DirPickerModel{
@@ -69,7 +73,6 @@ func NewDirPicker() DirPickerModel {
 		title:      "New session directory",
 		zoxideFn:   defaultZoxideDirs,
 		listDirsFn: listSubdirs,
-		walkFn:     defaultWalkDirs,
 		matcher:    newFzfMatcher(),
 	}
 }
@@ -118,6 +121,8 @@ func (m *DirPickerModel) SetAgentSwitch(on bool) { m.agentSwitch = on }
 
 // Hide closes the picker and clears its state.
 func (m *DirPickerModel) Hide() {
+	stopWalk(m.cancelBaseWalk)
+	stopWalk(m.cancelHomeWalk)
 	m.visible = false
 	m.input.SetValue("")
 	m.input.Blur()
@@ -136,7 +141,7 @@ func (m *DirPickerModel) SetSize(w, h int) {
 	m.width = w
 	m.height = h
 	if w > 8 {
-		m.input.Width = w - 8
+		m.input.Width = w - pickerFrameCols - 3 // prompt and cursor
 	}
 }
 
@@ -208,22 +213,50 @@ func (m *DirPickerModel) loadCandidatesCmd(base string) tea.Cmd {
 
 // walkCmd returns a command that walks the tree under base.
 func (m *DirPickerModel) walkCmd(base string) tea.Cmd {
+	stopWalk(m.cancelBaseWalk)
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancelBaseWalk = cancel
 	walkFn := m.walkFn
 	return func() tea.Msg {
-		return dirWalkMsg{base: base, dirs: walkFn(base, walkBaseDepth)}
+		dirs := walkTree(ctx, walkFn, base, walkBaseDepth)
+		if ctx.Err() != nil {
+			return nil // cut short, and the base may be current again by now
+		}
+		return dirWalkMsg{base: base, dirs: dirs}
 	}
+}
+
+func stopWalk(cancel context.CancelFunc) {
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// walkTree lists the directories under root with walkFn, or from disk when it is nil.
+func walkTree(ctx context.Context, walkFn func(string, int) []string, root string, depth int) []string {
+	if walkFn != nil {
+		return walkFn(root, depth)
+	}
+	return defaultWalkDirs(ctx, root, depth)
 }
 
 // homeWalkCmd returns a command that walks $HOME, so dirs outside base are
 // reachable without zoxide; it runs once per Show, not per navigation.
 func (m *DirPickerModel) homeWalkCmd() tea.Cmd {
+	stopWalk(m.cancelHomeWalk)
 	if m.homeDir == "" {
 		return nil
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancelHomeWalk = cancel
 	walkFn := m.walkFn
 	home, id := m.homeDir, m.showID
 	return func() tea.Msg {
-		return dirHomeWalkMsg{showID: id, dirs: append([]string{home}, walkFn(home, walkHomeDepth)...)}
+		dirs := walkTree(ctx, walkFn, home, walkHomeDepth)
+		if ctx.Err() != nil {
+			return nil
+		}
+		return dirHomeWalkMsg{showID: id, dirs: append([]string{home}, dirs...)}
 	}
 }
 
@@ -460,19 +493,20 @@ type walkRoot struct {
 
 // defaultWalkDirs walks root depth levels deep, skipping junk trees and the
 // macOS ~/Library.
-func defaultWalkDirs(root string, depth int) []string {
+func defaultWalkDirs(ctx context.Context, root string, depth int) []string {
 	library := ""
 	if h, err := os.UserHomeDir(); err == nil {
 		library = filepath.Join(h, "Library")
 	}
 	skip := func(p, name string) bool { return walkSkipNames[name] || p == library }
-	return walkDirs([]walkRoot{{root, depth}}, walkMaxDirs, skip)
+	return walkDirsCtx(ctx, []walkRoot{{root, depth}}, walkMaxDirs, skip)
 }
 
-// walkDirs lists non-hidden directories under roots breadth-first, so the cap
+// walkDirsCtx lists non-hidden directories under roots breadth-first, so the cap
 // drops the deepest levels rather than whole late-alphabet subtrees. Unreadable
-// dirs are skipped and symlinked dirs are listed but not descended into.
-func walkDirs(roots []walkRoot, limit int, skip func(p, name string) bool) []string {
+// dirs are skipped and symlinked dirs are listed but not descended into. It
+// stops where it is when ctx ends.
+func walkDirsCtx(ctx context.Context, roots []walkRoot, limit int, skip func(p, name string) bool) []string {
 	seen := make(map[string]bool)
 	var queue []walkRoot
 	for _, r := range roots {
@@ -482,7 +516,7 @@ func walkDirs(roots []walkRoot, limit int, skip func(p, name string) bool) []str
 		}
 	}
 	var out []string
-	for len(queue) > 0 {
+	for len(queue) > 0 && ctx.Err() == nil {
 		cur := queue[0]
 		queue = queue[1:]
 		if cur.depth <= 0 {
@@ -532,8 +566,9 @@ func defaultZoxideDirs() []string {
 // ---------------------------------------------------------------------------
 
 // displayPath shortens a home-prefixed path to ~, using the home dir cached on
-// Show and falling back to a live lookup if it is unset.
+// Show and falling back to a live lookup if it is unset. It is safe to print.
 func (m DirPickerModel) displayPath(p string) string {
+	p = plainText(p)
 	h := m.homeDir
 	if h == "" {
 		h, _ = os.UserHomeDir()
@@ -584,6 +619,29 @@ func highlightMatches(text string, pos map[int]bool, plain, hl lipgloss.Style) s
 		i = j
 	}
 	return b.String()
+}
+
+// shiftPositions moves match positions left by the n runes cut off the text's
+// start, dropping those that fell in the cut.
+func shiftPositions(pos map[int]bool, n int) map[int]bool {
+	if n <= 0 {
+		return pos
+	}
+	out := make(map[int]bool, len(pos))
+	for p, on := range pos {
+		if p > n { // n itself is under the ellipsis
+			out[p-n] = on
+		}
+	}
+	return out
+}
+
+// fitPath cuts path from the left so it and used more columns fit the popup.
+func (m DirPickerModel) fitPath(path string, used int) string {
+	if m.width <= 0 {
+		return path
+	}
+	return truncateDisplayLeft(path, max(m.width-pickerFrameCols-used, 8))
 }
 
 // dirPickerChromeRows is the popup rows taken by non-candidate chrome: border (2),
@@ -658,14 +716,14 @@ func (m DirPickerModel) View() string {
 		count += " …"
 	}
 	baseLine := lipgloss.NewStyle().Foreground(styles.ColorGray).
-		Render("base: " + m.displayPath(m.base) + count)
+		Render("base: " + m.fitPath(m.displayPath(m.base), len("base: ")+lipgloss.Width(count)) + count)
 	sep := lipgloss.NewStyle().Foreground(styles.ColorGray).
 		Render(strings.Repeat("─", boxWidth))
 
 	var rows []string
 	rows = append(rows, title)
 	rows = append(rows, baseLine)
-	rows = append(rows, m.input.View())
+	rows = append(rows, inputView(m.input))
 	rows = append(rows, sep)
 
 	if len(m.filtered) == 0 {
@@ -674,10 +732,11 @@ func (m DirPickerModel) View() string {
 		start, end := m.window()
 		for i := start; i < end; i++ {
 			c := m.filtered[i]
-			text := m.displayPath(c.Path)
+			full := m.displayPath(c.Path)
+			text := m.fitPath(full, 4) // row padding, marker and its space
 			var pos map[int]bool
 			if len(m.terms) > 0 {
-				pos = matchPositions(m.terms, text)
+				pos = shiftPositions(matchPositions(m.terms, full), utf8.RuneCountInString(full)-utf8.RuneCountInString(text))
 			}
 			row := lipgloss.NewStyle().PaddingLeft(1).PaddingRight(1)
 			plain := lipgloss.NewStyle().Foreground(styles.ColorFg)

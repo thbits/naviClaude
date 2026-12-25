@@ -1,12 +1,15 @@
 package session
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // ProcessTree holds the entire process tree from a single ps call, including
@@ -14,6 +17,7 @@ import (
 type ProcessTree struct {
 	children map[int][]int // parent -> child PIDs
 	procs    map[int]Proc  // PID -> the process row
+	err      error         // why ps gave no table
 }
 
 // Proc is one row of the process table.
@@ -44,13 +48,22 @@ func NewProcessTree(procs []Proc) *ProcessTree {
 	return tree
 }
 
+// psWorked records that ps has given a table: failing after that is a passing error.
+var psWorked atomic.Bool
+
 // BuildProcessTree runs one ps call and builds the in-memory tree, avoiding
 // per-PID ps calls.
 func BuildProcessTree() *ProcessTree {
 	out, err := exec.Command("ps", "-eww", "-o", "pid=,ppid=,pgid=,tpgid=,%cpu=,rss=,args=").Output()
 	if err != nil {
-		return NewProcessTree(nil)
+		tree := NewProcessTree(nil)
+		// With no ps, or one that rejects these options, tmux's command names still find most agents.
+		if psWorked.Load() && !errors.Is(err, exec.ErrNotFound) {
+			tree.err = fmt.Errorf("ps: %w", err)
+		}
+		return tree
 	}
+	psWorked.Store(true)
 	procs := parseProcessTable(string(out), isFile)
 	if runtime.GOOS == "linux" {
 		for i := range procs {
@@ -59,6 +72,9 @@ func BuildProcessTree() *ProcessTree {
 	}
 	return NewProcessTree(procs)
 }
+
+// Err is why the process table could not be read; the tree is empty then.
+func (t *ProcessTree) Err() error { return t.err }
 
 // commOf reads pid's kernel name from /proc, "" when it is gone.
 func commOf(pid int) string {

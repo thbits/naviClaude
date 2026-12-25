@@ -233,3 +233,17 @@ func TestModelIDsAreSafeToPrint(t *testing.T) {
 		t.Errorf("familyLabel = %q", got)
 	}
 }
+
+func TestStatsBarsLineUpWithWideNames(t *testing.T) {
+	s := &stats.Stats{Sessions: 2, Prompts: 2, BusiestHour: -1,
+		Projects: []stats.ProjectCount{{Name: "~/日本語", Sessions: 2, Prompts: 1}, {Name: "~/work/api", Sessions: 1, Prompts: 1}}}
+	var starts []int
+	for _, l := range statsView(t, s, FilterAll) {
+		if i := strings.Index(l, "█"); i >= 0 {
+			starts = append(starts, ansi.StringWidth(l[:i]))
+		}
+	}
+	if len(starts) < 2 || starts[0] != starts[1] {
+		t.Errorf("bars start at columns %v, want them aligned", starts)
+	}
+}

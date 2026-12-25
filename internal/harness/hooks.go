@@ -38,7 +38,7 @@ type LiveQuery struct {
 type LiveState struct {
 	Status     string // StatusBusy, StatusWaiting or StatusIdle
 	WaitingFor string // reason while waiting, e.g. "permission prompt"
-	UpdatedAt  int64  // epoch ms of the last status change
+	UpdatedAt  int64  // differs between two prompts, 0 when unknown; epoch ms of the status change where the agent reports it
 
 	// Failed is the alert for a turn that ended in an error the agent fires no hook for; nil otherwise.
 	Failed *HookEvent

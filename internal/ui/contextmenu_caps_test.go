@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/thbits/naviClaude/internal/session"
 )
 
@@ -115,5 +116,56 @@ func TestContextMenuFolderAndBranchItems(t *testing.T) {
 	closed.PeerName = "repo-3f"
 	if got := actions(m.buildItems(closed, caps)); strings.Contains(strings.Join(got, " "), "copy_name") {
 		t.Errorf("closed items = %v; a closed session has no address to copy", got)
+	}
+}
+
+// On a terminal shorter than the menu every item can be reached and clicked.
+func TestTallMenusScrollToTheCursor(t *testing.T) {
+	m := NewContextMenu()
+	m.SetTermSize(80, 8)
+	m.Show(5, 5, &session.Session{ID: "a", CWD: "/w", TmuxPaneID: "%1", Status: session.StatusActive}, MenuCaps{Branch: "main"})
+	for range m.items {
+		m, _ = m.Update(key("j"))
+	}
+	if m.SelectedAction() != "kill" {
+		t.Fatalf("setup: cursor on %q", m.SelectedAction())
+	}
+	x, y, _, h := m.Rect()
+	if h > 8 {
+		t.Errorf("menu is %d rows tall on 8", h)
+	}
+	if !strings.Contains(m.View(), "Kill session") {
+		t.Errorf("the selected item is off screen:\n%s", m.View())
+	}
+	if i, ok := m.ItemAt(x+2, y+h-2); !ok || m.items[i].Action != "kill" {
+		t.Errorf("a click on the last row hits item %d, %v", i, ok)
+	}
+	// Pointing at a row on screen must not move the rows under the pointer.
+	i, ok := m.ItemAt(x+2, y+2)
+	if !ok {
+		t.Fatal("setup: the first row shown is a separator")
+	}
+	top := m.top
+	m.SetCursor(i)
+	if m.top != top {
+		t.Errorf("hovering scrolled the menu from %d to %d", top, m.top)
+	}
+
+	tp := NewThemePicker("")
+	tp.SetSize(80, 14)
+	tp.Show("")
+	for range tp.themes {
+		tp, _, _ = tp.Update(key("j"))
+	}
+	v := tp.View()
+	if got := lipgloss.Height(v); got > 14 {
+		t.Errorf("theme picker is %d rows tall on 14", got)
+	}
+	last := len(tp.themes) - 1
+	if !strings.Contains(v, tp.themes[last].Name) {
+		t.Errorf("the selected theme is off screen:\n%s", v)
+	}
+	if i, ok := tp.RowAt(themePickerFirstRow + tp.visibleRows() - 1); !ok || i != last {
+		t.Errorf("a click on the last row hits theme %d, %v; want %d", i, ok, last)
 	}
 }

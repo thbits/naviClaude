@@ -2,6 +2,7 @@ package codex
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"slices"
 	"sort"
@@ -34,6 +35,47 @@ type usageSummary struct {
 
 	recorded bool  // the rollout has usage records, which its token counts repeat
 	counted  int64 // running total of the last token count
+
+	// What reading on after an append takes; offset is 0 when the file must be read whole.
+	offset       int64
+	tail         uint64 // hash of the bytes before offset
+	model        string
+	historyStart int64
+}
+
+// usageEvent identifies a prompt or a model response by its content.
+type usageEvent struct {
+	prompt      string
+	total, last rawUsage
+}
+
+// forkCopyWindow is how long after a fork's start the parent's records may still be written to it.
+const forkCopyWindow = 10 * time.Second
+
+// copied reports whether a fork's usage record only repeats its parent's.
+func (r *rolloutState) copied(ev usageEvent, ts time.Time) bool {
+	if r.events != nil {
+		r.events[ev] = true
+	}
+	return r.inherited[ev] && ts.Before(r.meta.Started.Add(forkCopyWindow))
+}
+
+// legacyFork reports a fork from before history_base, whose rollout can open with a copy of
+// its parent's records.
+func (m *threadMeta) legacyFork() bool {
+	return m.ForkedFrom != "" && m.BaseThread == "" && !m.Subagent
+}
+
+// inheritUsage lets a legacy fork tell the records it repeats from its own. A parent that is
+// gone gives none, since the copies are then all that is left of them.
+func (h *Harness) inheritUsage(r *rolloutState) {
+	if !r.meta.legacyFork() {
+		return
+	}
+	parent := rolloutState{usageOnly: true, events: make(map[usageEvent]bool)}
+	if path := h.rolloutPath(r.meta.ForkedFrom, ""); path != "" && parent.read(path, 0, nil) == nil {
+		r.inherited = parent.events
+	}
 }
 
 func (u *usageSummary) addPrompt(ts time.Time) {
@@ -94,6 +136,7 @@ func (h *Harness) ComputeStats(activeCount int, filter string) (*stats.Stats, er
 
 // usageSummaries reads each rollout's usage, re-reading only files that changed.
 func (h *Harness) usageSummaries() []*usageSummary {
+	h.loadStats()
 	files := listRollouts(h.home(), true)
 	sums := make([]*usageSummary, len(files))
 	inParallel(len(files), func(i int) { sums[i] = h.usageOf(files[i].path) })
@@ -105,9 +148,11 @@ func (h *Harness) usageSummaries() []*usageSummary {
 	for path := range h.stats {
 		if !seen[path] {
 			delete(h.stats, path)
+			h.statsDirty = true
 		}
 	}
 	h.mu.Unlock()
+	h.saveStats()
 	return byThread(sums)
 }
 
@@ -124,17 +169,39 @@ func (h *Harness) usageOf(path string) *usageSummary {
 		return u
 	}
 	r := rolloutState{usageOnly: true}
-	if err := r.read(path, 0, nil); err != nil || r.meta.ID == "" {
+	if u != nil && u.offset > 0 && fi.Size() >= u.offset {
+		if tail, ok := tailHash(path, u.offset); ok && tail == u.tail {
+			r = u.resume()
+		}
+	}
+	if err := r.read(path, 0, h.inheritUsage); err != nil || r.meta.ID == "" {
 		return nil
 	}
 	sum := r.usage // a copy, so the cache does not keep the rest of r alive
 	u = &sum
 	u.size, u.mtime = fi.Size(), fi.ModTime()
 	u.main, u.thread, u.cwd = !r.meta.Subagent, r.meta.ID, r.meta.CWD
+	u.offset, u.model, u.historyStart = r.offset, r.model, r.meta.HistoryStart
+	if tail, ok := tailHash(path, r.offset); ok && !r.meta.legacyFork() {
+		u.tail = tail
+	} else {
+		u.offset = 0
+	}
 	h.mu.Lock()
 	h.stats[path] = u
+	h.statsDirty = true
 	h.mu.Unlock()
 	return u
+}
+
+// resume returns the state u's rollout was left in, with its own copy of what a read changes.
+func (u *usageSummary) resume() rolloutState {
+	usage := *u
+	usage.prompts, usage.tokens = slices.Clone(u.prompts), maps.Clone(u.tokens)
+	return rolloutState{
+		usageOnly: true, first: true, offset: u.offset, model: u.model, usage: usage,
+		meta: threadMeta{ID: u.thread, CWD: u.cwd, Subagent: !u.main, HistoryStart: u.historyStart},
+	}
 }
 
 // byThread drops the nil summaries and adds up those of one thread: editing an earlier prompt

@@ -1,4 +1,4 @@
-package attention
+package hookfile
 
 import (
 	"os"
@@ -21,42 +21,42 @@ func fakeExe(t *testing.T, dir, name string) string {
 	return p
 }
 
-func TestCheckHooksStates(t *testing.T) {
+func TestCheckStates(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	dir := t.TempDir()
 	settings := filepath.Join(dir, "settings.json")
 	exe := fakeExe(t, dir, "it's here/naviclaude")
 
-	if r, err := CheckHooks(settings); err != nil || r.State != HooksNotInstalled {
+	if r, err := Claude(settings).Check(); err != nil || r.State != NotInstalled {
 		t.Fatalf("missing file: %+v %v", r, err)
 	}
 
-	if err := InstallHooks(settings, exe); err != nil {
+	if err := Claude(settings).Install(exe); err != nil {
 		t.Fatal(err)
 	}
-	r, err := CheckHooks(settings)
-	if err != nil || r.State != HooksCurrent || r.Exe != exe || r.Version != HookVersion || len(r.Events) != len(hookEvents) {
+	r, err := Claude(settings).Check()
+	if err != nil || r.State != Current || r.Exe != exe || r.Version != ClaudeVersion || len(r.Events) != len(Claude(settings).Events) {
 		t.Fatalf("fresh install: %+v %v", r, err)
 	}
 
 	// An install from before the stamp existed.
 	data, _ := os.ReadFile(settings)
-	old := strings.ReplaceAll(string(data), hookMarker+" v"+strconv.Itoa(HookVersion), hookMarker)
+	old := strings.ReplaceAll(string(data), Marker+" v"+strconv.Itoa(ClaudeVersion), Marker)
 	if err := os.WriteFile(settings, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := CheckHooks(settings); r.State != HooksOutdated || r.Version != 1 {
+	if r, _ := Claude(settings).Check(); r.State != Outdated || r.Version != 1 {
 		t.Errorf("unstamped: %+v", r)
 	}
 	// Reinstalling replaces the old entries instead of adding beside them.
-	if err := InstallHooks(settings, exe); err != nil {
+	if err := Claude(settings).Install(exe); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(settings)
-	if n := strings.Count(string(data), hookMarker); n != len(hookEvents) {
-		t.Errorf("reinstall left %d entries, want %d", n, len(hookEvents))
+	if n := strings.Count(string(data), Marker); n != len(Claude(settings).Events) {
+		t.Errorf("reinstall left %d entries, want %d", n, len(Claude(settings).Events))
 	}
-	if r, _ := CheckHooks(settings); r.State != HooksCurrent {
+	if r, _ := Claude(settings).Check(); r.State != Current {
 		t.Errorf("after reinstall: %+v", r)
 	}
 
@@ -66,37 +66,37 @@ func TestCheckHooksStates(t *testing.T) {
 	if err := os.WriteFile(settings, []byte(changed), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := CheckHooks(settings); r.State != HooksOutdated {
+	if r, _ := Claude(settings).Check(); r.State != Outdated {
 		t.Errorf("changed matcher: %+v", r)
 	}
 
-	if err := InstallHooks(settings, exe); err != nil {
+	if err := Claude(settings).Install(exe); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(exe, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := CheckHooks(settings); r.State != HooksBroken {
+	if r, _ := Claude(settings).Check(); r.State != Broken {
 		t.Errorf("non-executable binary: %+v", r)
 	}
 	if err := os.Remove(exe); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := CheckHooks(settings); r.State != HooksBroken || !strings.Contains(strings.Join(r.Problems, ";"), "not found") {
+	if r, _ := Claude(settings).Check(); r.State != Broken || !strings.Contains(strings.Join(r.Problems, ";"), "not found") {
 		t.Errorf("missing binary: %+v", r)
 	}
 }
 
-func TestCheckHooksFlagsCellarPath(t *testing.T) {
+func TestCheckFlagsCellarPath(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	dir := t.TempDir()
 	settings := filepath.Join(dir, "settings.json")
 	exe := fakeExe(t, dir, "Cellar/naviclaude/1.0/bin/naviclaude")
-	if err := InstallHooks(settings, exe); err != nil {
+	if err := Claude(settings).Install(exe); err != nil {
 		t.Fatal(err)
 	}
 	// With no stable symlink a reinstall could not do better, so it is not flagged.
-	if r, _ := CheckHooks(settings); r.State != HooksCurrent {
+	if r, _ := Claude(settings).Check(); r.State != Current {
 		t.Errorf("Cellar path without symlink: %+v", r)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
@@ -105,29 +105,29 @@ func TestCheckHooksFlagsCellarPath(t *testing.T) {
 	if err := os.Symlink(exe, filepath.Join(dir, "bin", "naviclaude")); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := CheckHooks(settings); r.State != HooksOutdated {
+	if r, _ := Claude(settings).Check(); r.State != Outdated {
 		t.Errorf("Cellar path with symlink: %+v", r)
 	}
 }
 
 func TestCommandExeRoundTrip(t *testing.T) {
 	for _, exe := range []string{"/usr/local/bin/naviclaude", "/opt/navi claude/naviclaude", "/a/it's/b'"} {
-		if got := commandExe(HookCommand(exe)); got != exe {
-			t.Errorf("commandExe(HookCommand(%q)) = %q", exe, got)
+		if got := CommandExe(Claude("").Command(exe)); got != exe {
+			t.Errorf("CommandExe(Command(%q)) = %q", exe, got)
 		}
 	}
-	if got := commandExe("/bin/naviclaude hook # naviclaude-hook"); got != "/bin/naviclaude" {
+	if got := CommandExe("/bin/naviclaude hook # naviclaude-hook"); got != "/bin/naviclaude" {
 		t.Errorf("unquoted = %q", got)
 	}
-	if v := commandVersion("'x' hook # naviclaude-hook"); v != 1 {
+	if v := CommandVersion("'x' hook # naviclaude-hook"); v != 1 {
 		t.Errorf("bare marker version = %d", v)
 	}
 	for _, c := range []string{"'x' hook # naviclaude-hook v", "'x' hook # naviclaude-hook vx", "'x' hook # naviclaude-hook v0"} {
-		if v := commandVersion(c); v != 1 {
-			t.Errorf("commandVersion(%q) = %d, want 1", c, v)
+		if v := CommandVersion(c); v != 1 {
+			t.Errorf("CommandVersion(%q) = %d, want 1", c, v)
 		}
 	}
-	if v := commandVersion(HookCommand("x")); v != HookVersion {
+	if v := CommandVersion(Claude("").Command("x")); v != ClaudeVersion {
 		t.Errorf("stamped version = %d", v)
 	}
 }

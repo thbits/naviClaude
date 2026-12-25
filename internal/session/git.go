@@ -1,11 +1,20 @@
 package session
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+)
+
+const (
+	// gitDiffTimeout kills git on a cwd that hangs, e.g. a stale network mount.
+	gitDiffTimeout = 10 * time.Second
+	// maxCountedFile bounds the untracked files read into memory to count their lines.
+	maxCountedFile = 32 << 20
 )
 
 // DiffStat holds a file's added/removed line counts as reported by git.
@@ -20,7 +29,9 @@ func GitDiffStats(cwd string) map[string]DiffStat {
 	if cwd == "" {
 		return nil
 	}
-	root, err := gitRoot(cwd)
+	ctx, cancel := context.WithTimeout(context.Background(), gitDiffTimeout)
+	defer cancel()
+	root, err := gitRoot(ctx, cwd)
 	if err != nil || root == "" {
 		return nil
 	}
@@ -29,15 +40,19 @@ func GitDiffStats(cwd string) map[string]DiffStat {
 
 	// Tracked changes (staged + unstaged) versus the last commit. This errors in
 	// a repo with no commits yet; that is fine -- untracked files still count.
-	if out, err := exec.Command("git", "-C", cwd, "diff", "--numstat", "HEAD").Output(); err == nil {
+	if out, err := gitOutput(ctx, root, "diff", "--numstat", "-z", "HEAD"); err == nil {
 		parseNumstat(string(out), root, stats)
 	}
 
 	// Untracked files count every line as added, as git will once they're staged.
-	if out, err := exec.Command("git", "-C", cwd, "ls-files", "--others", "--exclude-standard", "-z").Output(); err == nil {
+	// Listed from the root, since the paths are relative to where git runs.
+	if out, err := gitOutput(ctx, root, "ls-files", "--others", "--exclude-standard", "-z"); err == nil {
 		for _, rel := range strings.Split(strings.TrimRight(string(out), "\x00"), "\x00") {
 			if rel == "" {
 				continue
+			}
+			if ctx.Err() != nil {
+				break
 			}
 			abs := filepath.Join(root, rel)
 			if n := fileLineCount(abs); n > 0 {
@@ -49,10 +64,17 @@ func GitDiffStats(cwd string) map[string]DiffStat {
 	return stats
 }
 
+// gitOutput runs git in dir and returns what it prints.
+func gitOutput(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.WaitDelay = time.Second
+	return cmd.Output()
+}
+
 // gitRoot returns the absolute path of the repository top-level containing cwd,
 // or an error when cwd is not inside a git work tree.
-func gitRoot(cwd string) (string, error) {
-	out, err := exec.Command("git", "-C", cwd, "rev-parse", "--show-toplevel").Output()
+func gitRoot(ctx context.Context, cwd string) (string, error) {
+	out, err := gitOutput(ctx, cwd, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", err
 	}
@@ -65,32 +87,37 @@ func gitRoot(cwd string) (string, error) {
 	return root, nil
 }
 
-// parseNumstat adds `git diff --numstat` lines to stats by absolute path, skipping
-// binary files; renames ("old => new") use the new path.
+// parseNumstat adds `git diff --numstat -z` records to stats by absolute path, skipping
+// binary files. A rename has an empty path and is followed by its old and new names.
 func parseNumstat(out, root string, stats map[string]DiffStat) {
-	for _, line := range strings.Split(out, "\n") {
-		if line == "" {
-			continue
-		}
-		fields := strings.SplitN(line, "\t", 3)
+	records := strings.Split(out, "\x00")
+	for i := 0; i < len(records); i++ {
+		fields := strings.SplitN(records[i], "\t", 3)
 		if len(fields) < 3 {
 			continue
+		}
+		path := fields[2]
+		if path == "" {
+			if i += 2; i >= len(records) {
+				return
+			}
+			path = records[i]
 		}
 		added, err1 := strconv.Atoi(fields[0])
 		removed, err2 := strconv.Atoi(fields[1])
 		if err1 != nil || err2 != nil {
 			continue // binary change ("-"), not a line count
 		}
-		path := fields[2]
-		if idx := strings.Index(path, " => "); idx >= 0 {
-			path = path[idx+len(" => "):]
-		}
 		stats[filepath.Join(root, path)] = DiffStat{Added: added, Removed: removed}
 	}
 }
 
-// fileLineCount returns the number of lines in the file at path (0 on error).
+// fileLineCount returns the number of lines in the file at path; 0 on error, and for one
+// that is too big to read or not a regular file.
 func fileLineCount(path string) int {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxCountedFile {
+		return 0
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return 0

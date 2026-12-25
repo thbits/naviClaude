@@ -202,3 +202,35 @@ func TestForkOfForkInheritsWholeHistory(t *testing.T) {
 		t.Errorf("conversation = %+v, want both base threads' turns", conv)
 	}
 }
+
+// Codex can leave a compressed copy next to a rollout, or in its place.
+func TestCompressedRolloutsAreSkipped(t *testing.T) {
+	h, home := newHome(t)
+	path := rolloutOf(t, home, idFresh)
+	if err := os.Rename(path, path+".zst"); err != nil {
+		t.Fatal(err)
+	}
+	if _, got, _ := h.resolveThread(idFresh); got != "" {
+		t.Errorf("resolved to %q, which cannot be read", got)
+	}
+	_, all, _ := h.ScanClosedAndAll(0, nil)
+	for _, s := range all {
+		if s.ID == idFresh {
+			t.Errorf("listed %+v", s)
+		}
+	}
+	if len(h.metas) == 0 || h.metas[path+".zst"] != nil {
+		t.Errorf("metas = %v", h.metas)
+	}
+	if _, cached := h.metas[path+".zst"]; cached {
+		t.Error("the compressed file was read as a rollout")
+	}
+	// codex resume unpacks it again.
+	if err := os.Rename(path+".zst", path); err != nil {
+		t.Fatal(err)
+	}
+	h.threads.missed, h.threads.walked = map[string]time.Time{}, time.Time{}
+	if _, got, _ := h.resolveThread(idFresh); got != path {
+		t.Errorf("after unpacking: %q, want %q", got, path)
+	}
+}

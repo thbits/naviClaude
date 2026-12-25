@@ -266,6 +266,15 @@ func TestClassifyPane(t *testing.T) {
 			t.Errorf("%s: signal %v, want %v", name, got, want)
 		}
 	}
+	// tmux captures keep the colors, which can sit inside a phrase.
+	styled := strings.NewReplacer("esc", "\x1b[1mesc\x1b[0m", "enter", "\x1b[38;5;6menter\x1b[39m", "like", "\x1b[1mlike\x1b[0m",
+		"Implement", "\x1b[1mImplement\x1b[0m", "answer", "\x1b[2manswer\x1b[0m")
+	for name, want := range cases {
+		screen := styled.Replace(string(readFixture(t, "panes", name+".txt"))) + "\n\x1b[0m\n"
+		if got := h.ClassifyPane(screen); got != want {
+			t.Errorf("%s with colors: signal %v, want %v", name, got, want)
+		}
+	}
 	// A dialog that scrolled far up no longer counts.
 	old := string(readFixture(t, "panes", "approval-exec.txt")) + strings.Repeat("\nline", classifyTail+5)
 	if got := h.ClassifyPane(old); got != session.SignalNone {
@@ -281,6 +290,39 @@ func TestResumeAndFork(t *testing.T) {
 	}
 	if got := New(Options{}).ForkCommand(s); got != "codex fork '"+idFresh+"'" {
 		t.Errorf("ForkCommand = %q", got)
+	}
+}
+
+// Resume runs under "sh -c", where the user's aliases and functions do not exist.
+func TestResumeCommandWithoutTheUsersShell(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "cxwrap"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("HOME", bin)
+	for command, want := range map[string]string{
+		"cx":                                     "codex",
+		"cx --fast":                              "codex",
+		"cxwrap --fast":                          "cxwrap --fast",
+		"~/cxwrap":                               "~/cxwrap",
+		"RUST_LOG=info codex -s":                 "RUST_LOG=info codex -s",
+		"RUST_LOG=info cx":                       "codex",
+		"/gone/bin/codex":                        "/gone/bin/codex",
+		"exec codex -p work":                     "exec codex -p work",
+		`CODEX_HOME="$HOME/My Codex" codex -p x`: `CODEX_HOME="$HOME/My Codex" codex -p x`,
+		`'/opt/my tools/cx' -p x`:                `'/opt/my tools/cx' -p x`,
+	} {
+		h, s := New(Options{Command: command}), &session.Session{ID: idFresh}
+		if got := h.ResumeCommand(s); got != want+" resume '"+idFresh+"'" {
+			t.Errorf("command %q: ResumeCommand = %q", command, got)
+		}
+		if got := h.ForkCommand(s); got != want+" fork '"+idFresh+"'" {
+			t.Errorf("command %q: ForkCommand = %q", command, got)
+		}
+		if h.StartCommand() != command {
+			t.Errorf("command %q: StartCommand = %q", command, h.StartCommand())
+		}
 	}
 }
 

@@ -145,6 +145,9 @@ type rolloutState struct {
 	changeStamp   time.Time
 	usage         usageSummary
 	usageOnly     bool // read only what usage needs
+
+	events    map[usageEvent]bool // when set, collects the usage records seen
+	inherited map[usageEvent]bool // the parent's, for a fork that may repeat them
 }
 
 // snapshot is the part of a rollout the per-tick readers need, copied out under the lock.
@@ -557,7 +560,9 @@ func (r *rolloutState) apply(line []byte) {
 	case "token_usage_record":
 		if p.Usage != nil {
 			r.usage.recorded = true
-			r.usage.addTokens(ts, p.Model, *p.Usage)
+			if !r.copied(usageEvent{last: *p.Usage}, ts) {
+				r.usage.addTokens(ts, p.Model, *p.Usage)
+			}
 		}
 	case "world_state":
 		r.applyWorldState(&p, ts)
@@ -591,7 +596,11 @@ func (r *rolloutState) applyEvent(p *rawPayload, ts time.Time) {
 			if p.Info.ContextWindow > 0 {
 				r.window = p.Info.ContextWindow
 			}
-			r.usage.addCount(ts, r.model, p.Info.Total.Total, p.Info.Last)
+			if r.copied(usageEvent{total: p.Info.Total, last: p.Info.Last}, ts) {
+				r.usage.counted = p.Info.Total.Total
+			} else {
+				r.usage.addCount(ts, r.model, p.Info.Total.Total, p.Info.Last)
+			}
 		}
 	case "thread_settings_applied":
 		if p.ThreadSettings != nil && p.ThreadSettings.Model != "" {
@@ -608,7 +617,9 @@ func (r *rolloutState) applyItem(it *rawItem, ts time.Time) {
 	switch it.Type {
 	case "UserMessage":
 		r.messages++
-		r.usage.addPrompt(ts)
+		if !r.copied(usageEvent{prompt: it.text()}, ts) {
+			r.usage.addPrompt(ts)
+		}
 		if r.firstPrompt == "" {
 			r.firstPrompt = it.text()
 		}

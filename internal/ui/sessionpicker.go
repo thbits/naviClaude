@@ -27,8 +27,6 @@ type SessionPickerModel struct {
 func NewSessionPicker() SessionPickerModel {
 	ti := textinput.New()
 	ti.Prompt = "> "
-	ti.PromptStyle = styles.SearchPrompt
-	ti.TextStyle = lipgloss.NewStyle().Foreground(styles.ColorFg)
 	ti.Placeholder = "filter sessions or type a new name ..."
 	ti.CharLimit = 256
 	return SessionPickerModel{
@@ -75,7 +73,7 @@ func (m *SessionPickerModel) SetSize(w, h int) {
 	m.width = w
 	m.height = h
 	if w > 8 {
-		m.input.Width = w - 8
+		m.input.Width = w - pickerFrameCols - 3 // prompt and cursor
 	}
 }
 
@@ -243,6 +241,9 @@ func newSessionName(query string, sessions []string) string {
 // Rendering
 // ---------------------------------------------------------------------------
 
+// pickerFrameCols is the columns a picker popup's border and padding take.
+const pickerFrameCols = 6
+
 // sessionPickerChromeRows is the popup rows taken by non-candidate chrome: border (2),
 // padding (2), title, input, two separators (2), footer.
 const sessionPickerChromeRows = 9
@@ -316,13 +317,20 @@ func (m SessionPickerModel) View() string {
 		boxWidth = 40
 	}
 
-	title := lipgloss.NewStyle().Foreground(styles.ColorPurple).Bold(true).Render(m.title)
+	fit := func(s string, chrome int) string {
+		if m.width <= 0 {
+			return s
+		}
+		return truncateDisplay(s, max(m.width-pickerFrameCols-chrome, 8))
+	}
+
+	title := lipgloss.NewStyle().Foreground(styles.ColorPurple).Bold(true).Render(fit(m.title, 0))
 	sep := lipgloss.NewStyle().Foreground(styles.ColorGray).
 		Render(strings.Repeat("─", boxWidth))
 
 	var lines []string
 	lines = append(lines, title)
-	lines = append(lines, m.input.View())
+	lines = append(lines, inputView(m.input))
 	lines = append(lines, sep)
 
 	rows := m.rows()
@@ -347,6 +355,7 @@ func (m SessionPickerModel) View() string {
 				marker := lipgloss.NewStyle().Foreground(styles.ColorAmber).Render("@")
 				label = marker + " " + r.name
 			}
+			label = fit(label, 2) // row padding
 			if i == m.cursor {
 				lines = append(lines, lipgloss.NewStyle().
 					Foreground(styles.ColorBlue).

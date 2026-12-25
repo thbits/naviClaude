@@ -20,14 +20,6 @@ func (m Model) harnessFor(s *session.Session) harness.Harness {
 	return h
 }
 
-// defaultInfo describes the harness used for new sessions.
-func (m Model) defaultInfo() harness.Info {
-	if m.registry == nil {
-		return harness.Info{}
-	}
-	return m.registry.Default().Info()
-}
-
 // multiAgent reports whether more than one agent is in use; with one, nothing agent-specific is drawn.
 func (m Model) multiAgent() bool {
 	return m.registry != nil && len(m.registry.All()) > 1

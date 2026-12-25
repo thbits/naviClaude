@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ type DetailModel struct {
 	visible      bool
 	session      *session.Session
 	agent        string // agent name, shown only when several agents are in use
+	background   session.Background
 	messageCount int
 	startTime    time.Time
 	width        int
@@ -30,6 +32,7 @@ func (m *DetailModel) Show(s *session.Session) {
 	m.visible = true
 	m.session = s
 	m.agent = ""
+	m.background = session.Background{}
 	m.messageCount = 0
 	m.startTime = time.Time{}
 }
@@ -53,6 +56,10 @@ func (m *DetailModel) SetSize(w, h int) {
 // SetAgent names the session's agent, adding an Agent row; "" leaves it out.
 func (m *DetailModel) SetAgent(label string) { m.agent = label }
 
+// SetBackground records the session's running subagents and shells, which keep an
+// idle session shown as active.
+func (m *DetailModel) SetBackground(bg session.Background) { m.background = bg }
+
 // SetData sets the message count and start time loaded from the session file.
 func (m *DetailModel) SetData(count int, start time.Time) {
 	m.messageCount = count
@@ -67,13 +74,21 @@ func (m DetailModel) View() string {
 
 	s := m.session
 
-	title := styles.DetailTitle.Render(s.ProjectName)
+	// Columns left for text inside the popup's frame; without a size it stays uncut.
+	room := func(used int) int {
+		if m.width <= 0 {
+			return math.MaxInt
+		}
+		return max(m.width-styles.DetailBorder.GetHorizontalFrameSize()-used, 8)
+	}
+
+	title := styles.DetailTitle.Render(truncateDisplay(plainText(s.ProjectName), room(0)))
 
 	rows := []detailRow{
 		{"Agent", m.agent},
 		{"CWD", s.CWD},
 		{"Git Branch", s.GitBranch},
-		{"Status", s.Status.String()},
+		{"Status", session.EffectiveStatus(s, m.background).String()},
 		{"Session ID", s.ID},
 		{"Session Name", s.PeerName},
 		{"Tmux Target", s.TmuxTarget},
@@ -86,7 +101,7 @@ func (m DetailModel) View() string {
 
 	// Time-based fields.
 	if !m.startTime.IsZero() {
-		rows = append(rows, detailRow{"Start Time", m.startTime.Format("2006-01-02 15:04:05")})
+		rows = append(rows, detailRow{"Start Time", m.startTime.Local().Format("2006-01-02 15:04:05")})
 		uptime := time.Since(m.startTime)
 		rows = append(rows, detailRow{"Uptime", formatDuration(uptime)})
 	}
@@ -113,11 +128,17 @@ func (m DetailModel) View() string {
 	lines = append(lines, "")
 
 	for _, r := range rows {
-		if r.value == "" {
+		value := plainText(r.value)
+		if value == "" {
 			continue
 		}
+		if r.label == "CWD" || r.label == "Session File" {
+			value = truncateDisplayLeft(value, room(maxLabel+2)) // the end of a path tells it apart
+		} else {
+			value = truncateDisplay(value, room(maxLabel+2))
+		}
 		padding := strings.Repeat(" ", alignedLabelPad(r.label, maxLabel, 2))
-		line := styles.DetailLabel.Render(r.label) + padding + styles.DetailValue.Render(r.value)
+		line := styles.DetailLabel.Render(r.label) + padding + styles.DetailValue.Render(value)
 		lines = append(lines, line)
 	}
 

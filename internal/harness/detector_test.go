@@ -3,6 +3,8 @@ package harness
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -273,5 +275,21 @@ func TestSessionTextIsSafeToPrint(t *testing.T) {
 	}
 	if h.act.AgentRuns[0].Name != "scout"+oscCopy || h.act.Workflows[0].Agents[0] != "a"+oscCopy {
 		t.Error("the provider's own activity, which it may cache, was changed")
+	}
+}
+
+// Without a process table every agent would look closed for that scan.
+func TestDetectReportsAFailedProcessListing(t *testing.T) {
+	panes := &fakePanes{panes: []tmux.PaneInfo{{SessionName: "s", Target: "s:1.0", CurrentCommand: "zsh", PID: 10}}}
+	d := newTestDetector(panes, nil, &coreHarness{name: "a"})
+	d.buildTree = session.BuildProcessTree
+	session.BuildProcessTree() // it has worked before, so the failure below is a passing one
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "ps"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if got, err := d.Detect(); err == nil {
+		t.Errorf("Detect = %v with no process table, want an error", got)
 	}
 }

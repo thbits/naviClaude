@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/thbits/naviClaude/internal/session"
 )
 
 // TestPreviewAtBottomExactLineCount is the regression guard for finding 11:
@@ -61,5 +62,47 @@ func TestPreviewSetSizeTruncates(t *testing.T) {
 		if w := ansi.StringWidth(line); w > p.viewport.Width {
 			t.Fatalf("line width %d exceeds viewport width %d after resize: %q", w, p.viewport.Width, line)
 		}
+	}
+}
+
+// With everything on screen there is nothing to scroll, so output is still followed.
+func TestPreviewScrollUpOnShortContentKeepsFollowing(t *testing.T) {
+	p := NewPreview(80, 12)
+	p.SetContent("a\nb")
+	p.ScrollUp(5)
+	p.SetContent(numbered(50))
+	if !p.atBottom() {
+		t.Error("output is not followed after scrolling a preview with nothing to scroll")
+	}
+	p.ScrollUp(5)
+	p.SetContent(numbered(60))
+	if p.atBottom() {
+		t.Error("a real scroll up must pause following")
+	}
+}
+
+func TestPreviewShrinkStaysAtTheBottom(t *testing.T) {
+	p := NewPreview(80, 30)
+	p.SetSession(&session.Session{ID: "a", Status: session.StatusClosed})
+	p.SetContent(numbered(100))
+	p.SetSize(80, 12)
+	if !p.atBottom() {
+		t.Error("shrinking the preview hid the last lines")
+	}
+	p.ScrollUp(20)
+	at := p.viewport.YOffset
+	p.SetSize(80, 10)
+	if p.viewport.YOffset != at {
+		t.Errorf("offset = %d after a resize, want the scrolled-to %d", p.viewport.YOffset, at)
+	}
+}
+
+// Captures arrive several times a second and mostly repeat the last one.
+func TestPreviewUnchangedContentIsNotReprocessed(t *testing.T) {
+	p := NewPreview(80, 12)
+	content := numbered(5000)
+	p.SetContent(content)
+	if n := testing.AllocsPerRun(5, func() { p.SetContent(content) }); n > 0 {
+		t.Errorf("setting the same content allocated %.0f times", n)
 	}
 }

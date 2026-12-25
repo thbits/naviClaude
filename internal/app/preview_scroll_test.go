@@ -1,9 +1,12 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/preview"
+	"github.com/thbits/naviClaude/internal/tmux"
 )
 
 type scrollCall struct {
@@ -151,5 +154,39 @@ func TestPaneScrolledCoalescesCaptures(t *testing.T) {
 	}
 	if update(paneScrolledMsg{target: "zzmouse:0.2"}) != nil {
 		t.Error("a scroll of a pane no longer previewed should not capture")
+	}
+}
+
+// renumber-windows shifts "session:window.pane" between scans, so input goes by pane id.
+func TestInputIsSentByPaneID(t *testing.T) {
+	calls := stubTmux(t)
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	m.tmuxClient = tmux.New()
+	m.passthrough = preview.NewPassthrough(m.tmuxClient)
+	m.captureEngine = preview.NewCaptureEngine(m.tmuxClient)
+	f := &fakeScroller{}
+	m.scroller = f
+	var pasted string
+	m.pasteInto = func(target string) error { pasted = target; return nil }
+
+	capture := m.capturePreviewCmd()().(previewCaptureMsg)
+	capture.err, capture.forwardsWheel = nil, true
+	send(t, m, capture)
+	run(press(m, tea.MouseButtonWheelUp, 50, 10))
+	run(key(m, tea.KeyMsg{Type: tea.KeyCtrlU}))
+	runPaste(t, press(m, tea.MouseButtonRight, 50, 10))
+	key(m, runeKey("x"))
+	key(m, tea.KeyMsg{Type: tea.KeyCtrlF})
+
+	if len(f.calls) != 2 || f.calls[0].target != "%1" || f.calls[1].target != "%1" {
+		t.Errorf("scrolls = %+v, want both to %%1", f.calls)
+	}
+	if pasted != "%1" {
+		t.Errorf("pasted into %q", pasted)
+	}
+	for _, want := range []string{"capture-pane -e -p -S - -t %1\n", "send-keys -t %1 -l -- x\n", "switch-client -t %1\n", "select-pane -t %1\n"} {
+		if !strings.Contains(calls(), want) {
+			t.Errorf("no %q in:\n%s", want, calls())
+		}
 	}
 }

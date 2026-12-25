@@ -20,6 +20,7 @@ type ThemePickerModel struct {
 	visible       bool
 	themes        []ThemeEntry
 	cursor        int
+	top           int    // first theme drawn, when the terminal is too short for all
 	activeKey     string // currently applied theme key
 	originalKey   string // theme when picker was opened (for Esc restore)
 	width, height int
@@ -60,6 +61,7 @@ func (m *ThemePickerModel) Show(currentTheme string) {
 			break
 		}
 	}
+	m.scroll()
 }
 
 // Hide closes the picker.
@@ -83,6 +85,23 @@ func (m *ThemePickerModel) OriginalKey() string { return m.originalKey }
 func (m *ThemePickerModel) SetSize(w, h int) {
 	m.width = w
 	m.height = h
+	m.scroll()
+}
+
+// themePickerChromeRows is the popup rows around the themes: border (2), padding
+// (2), title, footer and a blank line next to each.
+const themePickerChromeRows = 8
+
+func (m ThemePickerModel) visibleRows() int {
+	if m.height <= 0 {
+		return len(m.themes)
+	}
+	return min(max(m.height-themePickerChromeRows, 1), len(m.themes))
+}
+
+// scroll keeps the highlighted theme on screen.
+func (m *ThemePickerModel) scroll() {
+	m.top = scrollTop(m.top, m.cursor, m.visibleRows(), len(m.themes))
 }
 
 // Init satisfies tea.Model.
@@ -100,11 +119,13 @@ func (m ThemePickerModel) Update(msg tea.Msg) (ThemePickerModel, string, bool) {
 		case "j", "down":
 			if m.cursor < len(m.themes)-1 {
 				m.cursor++
+				m.scroll()
 				return m, m.themes[m.cursor].Key, true
 			}
 		case "k", "up":
 			if m.cursor > 0 {
 				m.cursor--
+				m.scroll()
 				return m, m.themes[m.cursor].Key, true
 			}
 		}
@@ -119,10 +140,10 @@ const themePickerFirstRow = 4
 // RowAt returns the theme index drawn at popup-local row y.
 func (m ThemePickerModel) RowAt(y int) (int, bool) {
 	i := y - themePickerFirstRow
-	if i < 0 || i >= len(m.themes) {
+	if i < 0 || i >= m.visibleRows() {
 		return 0, false
 	}
-	return i, true
+	return m.top + i, true
 }
 
 // Cursor returns the highlighted theme index.
@@ -134,6 +155,7 @@ func (m *ThemePickerModel) SetCursor(i int) (string, bool) {
 		return "", false
 	}
 	m.cursor = i
+	m.scroll()
 	return m.themes[i].Key, true
 }
 
@@ -160,7 +182,8 @@ func (m ThemePickerModel) View() string {
 	rows = append(rows, title)
 	rows = append(rows, "")
 
-	for i, entry := range m.themes {
+	for i := m.top; i < m.top+m.visibleRows(); i++ {
+		entry := m.themes[i]
 		isCursor := i == m.cursor
 		palette := styles.Themes[entry.Key]
 		sw := swatch(palette)

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -74,7 +75,8 @@ type SidebarModel struct {
 	pendingCount      string    // the vim count being typed; lights up the numbers it prefixes
 	groupOrder        []string  // dragged group order, read by the manual group sort
 	baseOrder         []string  // live groups in sort order before waiting groups float
-	drop              *dropMark // drag-and-drop marker; nil when nothing is dragged
+	drop              *dropMark // drag-and-drop marker; nil when nothing is dragged or it can't land here
+	dragging          bool      // a row or header is being dragged, over a valid drop or not
 	pinned            []string  // keys of sessions pinned to the top of their group
 	pinnedGroups      []string  // tmux sessions pinned to the top of the list
 	sections          map[*session.Session]int
@@ -92,6 +94,7 @@ type SidebarModel struct {
 	trackedID     string // session ID the cursor should follow
 	trackedTarget string // tmux target fallback (for placeholder sessions with no ID)
 	trackedGroup  string // group header name fallback
+	lostPaneID    string // pane the cursor fell off; it wins back the cursor until the user navigates
 
 	metrics      *session.SessionMetrics
 	metricsID    string
@@ -109,6 +112,11 @@ type SidebarModel struct {
 
 	breathingFrame int    // animation frame for breathing status dots
 	spinnerView    string // spinner view string passed from app for loading state
+
+	// What the last render drew, so an animation tick can tell it is still current.
+	drawnIcons []statusIcon // by flat item
+	drawnTheme uint64
+	drawnKill  string
 
 	focused bool // whether the sidebar pane currently has keyboard focus
 
@@ -267,10 +275,36 @@ func (m *SidebarModel) SetChangedFiles(sessionID string, files []session.Changed
 	m.syncViewport()
 }
 
-// SetBreathingFrame updates the breathing animation frame and re-renders.
+// SetBreathingFrame updates the breathing animation frame, re-rendering when a row
+// on screen shows it or changed since the last render.
 func (m *SidebarModel) SetBreathingFrame(frame int) {
 	m.breathingFrame = frame
-	m.syncViewport() // re-render to update dot brightness
+	if m.redrawDue() {
+		m.syncViewport()
+	}
+}
+
+// redrawDue reports whether a tick has anything to draw: the theme, the kill
+// prompt, or a row on screen that breathes or whose status changed in place.
+func (m *SidebarModel) redrawDue() bool {
+	if m.drawnTheme != styles.Generation() || m.drawnKill != m.ConfirmKillTarget || len(m.drawnIcons) != len(m.flatItems) {
+		return true
+	}
+	last := -1
+	for line := m.vp.YOffset; line < min(m.vp.YOffset+m.vp.Height, len(m.lineItems)); line++ {
+		i := m.lineItems[line]
+		if i < 0 || i == last || i >= len(m.flatItems) || m.flatItems[i].isGroup {
+			continue
+		}
+		last = i
+		s := m.flatItems[i].session
+		// A working row also shows a running time, so it redraws on every tick.
+		st := session.EffectiveStatus(s, m.background[s.ID])
+		if st == session.StatusActive || st == session.StatusWaiting || m.iconOf(s) != m.drawnIcons[i] {
+			return true
+		}
+	}
+	return false
 }
 
 // SetSpinnerView sets the spinner view string for the loading state.
@@ -474,7 +508,7 @@ func (m *SidebarModel) rebuildGroups() {
 			}
 			allStale := true
 			for _, s := range g.Sessions {
-				if s.LastActivity.After(cutoff) {
+				if s.LastActivity.After(cutoff) || (s.TmuxPaneID != "" && s.TmuxPaneID == m.trackedPaneID && !m.collapsed[g.Name]) {
 					allStale = false
 					break
 				}
@@ -541,11 +575,18 @@ func (m *SidebarModel) rebuildFlatItems() {
 func (m *SidebarModel) restoreCursor(id, tmuxTarget, groupName string) {
 	// A live pane keeps its id while detection refines the session ID, so it
 	// outranks the ID: a new session can briefly borrow another session's ID.
-	if m.trackedPaneID != "" {
+	for _, pane := range []string{m.lostPaneID, m.trackedPaneID} {
+		if pane == "" {
+			continue
+		}
 		for i, item := range m.flatItems {
-			if !item.isGroup && item.session != nil && item.session.TmuxPaneID == m.trackedPaneID {
+			if !item.isGroup && item.session != nil && item.session.TmuxPaneID == pane {
+				lost := m.lostPaneID
 				m.cursor = i
 				m.updateTracked()
+				if pane != lost {
+					m.lostPaneID = lost
+				}
 				m.syncViewport()
 				return
 			}
@@ -598,9 +639,14 @@ func (m *SidebarModel) restoreCursor(id, tmuxTarget, groupName string) {
 	// Not found: clamp, then snap to a session row so the cursor doesn't strand on a header.
 	m.clampCursor()
 	m.snapToNearestSession()
-	if m.filtering() {
-		// The row left the filter for good; follow the one the cursor fell onto.
+	// The tracked row is gone; follow the one the cursor fell onto, or later re-sorts
+	// drift the selection. Search only borrows the list, so it keeps the old target.
+	if m.filtering() || (!m.searchActive && m.SelectedSession() != nil) {
+		lost := cmp.Or(m.lostPaneID, m.trackedPaneID)
 		m.updateTracked()
+		if !m.filtering() {
+			m.lostPaneID = lost
+		}
 	}
 }
 
@@ -654,6 +700,8 @@ func (m *SidebarModel) syncViewport() {
 	var lines []string
 	// Fresh slice: View() runs on a copy that shares this backing array.
 	m.lineItems = make([]int, 0, len(m.lineItems))
+	m.drawnIcons = make([]statusIcon, len(m.flatItems))
+	m.drawnTheme, m.drawnKill = styles.Generation(), m.ConfirmKillTarget
 	ord := m.sessionOrdinals()
 	dropLine := lipgloss.NewStyle().Foreground(styles.ColorBlue).Render(" " + strings.Repeat("━", max(m.width-2, 1)))
 	for i, item := range m.flatItems {
@@ -689,6 +737,7 @@ func (m *SidebarModel) syncViewport() {
 				m.lineItems = append(m.lineItems, owner)
 			}
 		} else {
+			m.drawnIcons[i] = m.iconOf(item.session)
 			for _, rl := range m.renderSessionItem(item.session, isCursor, hovered, m.sessionNumber(ord, i)) {
 				// Each rendered line may itself contain embedded newlines
 				// from Width().Render() wrapping.
@@ -708,7 +757,7 @@ func (m *SidebarModel) syncViewport() {
 	}
 	m.content = strings.Join(lines, "\n")
 	m.vp.SetContent(m.content)
-	if m.drop == nil {
+	if !m.dragging {
 		m.scrollToCursor() // a drag scrolls on its own and leaves the selection behind
 	}
 }
@@ -946,7 +995,7 @@ func (m *SidebarModel) SetCursor(idx int) {
 // updateTracked saves the current cursor's identity so rebuildGroups can
 // restore it after re-sorting. Only call this after user-initiated navigation.
 func (m *SidebarModel) updateTracked() {
-	m.trackedPaneID = ""
+	m.trackedPaneID, m.lostPaneID = "", ""
 	m.trackedID = ""
 	m.trackedTarget = ""
 	m.trackedGroup = ""
@@ -967,8 +1016,9 @@ func (m *SidebarModel) updateTracked() {
 	}
 }
 
-// SetSize updates the sidebar dimensions.
+// SetSize updates the sidebar dimensions, keeping the selected row on screen.
 func (m *SidebarModel) SetSize(w, h int) {
+	widthChanged, heightChanged := w != m.width, h != m.height
 	m.width = w
 	m.height = h
 	listHeight := h - 1 // header takes 1 line
@@ -977,6 +1027,12 @@ func (m *SidebarModel) SetSize(w, h int) {
 	}
 	m.vp.Width = w
 	m.vp.Height = listHeight
+	switch {
+	case widthChanged:
+		m.syncViewport()
+	case heightChanged && !m.dragging:
+		m.scrollToCursor()
+	}
 }
 
 // Init satisfies the tea.Model interface.
@@ -1080,8 +1136,6 @@ func (m SidebarModel) View() string {
 // needsUser reports a session blocked on the user (approval or question).
 func needsUser(s *session.Session) bool { return s.Status == session.StatusWaiting }
 
-// windowOrder returns the window and pane index of a session's tmux target;
-// targets that don't parse sort last.
 // newerFirst orders by most recent activity, ID breaking ties.
 func newerFirst(a, b *session.Session) bool {
 	if !a.LastActivity.Equal(b.LastActivity) {
@@ -1090,6 +1144,8 @@ func newerFirst(a, b *session.Session) bool {
 	return a.ID < b.ID
 }
 
+// windowOrder returns the window and pane index of a session's tmux target;
+// targets that don't parse sort last.
 func windowOrder(s *session.Session) (int, int) {
 	t := s.TmuxTarget
 	colon, dot := strings.LastIndex(t, ":"), strings.LastIndex(t, ".")
@@ -1176,19 +1232,21 @@ func (m SidebarModel) renderGroupHeader(name string, count, idx int, isCursor, h
 	if m.groupCollapsed(name) {
 		arrow = "\u25b6" // right-pointing triangle (collapsed)
 	}
+	countText := m.groupCount(name, count)
+	// Left are the paddings, the arrow and the spaces around the name.
+	name = truncateDisplay(name, max(m.width-5-lipgloss.Width(countText), 1))
 
 	if isCursor {
 		content := fmt.Sprintf("%s %s", arrow, name)
-		countRendered := m.groupCount(name, count)
 		innerWidth := m.width - 2 // PaddingLeft(1) inside Width; border is outside
 		if innerWidth < 10 {
 			innerWidth = 10
 		}
-		gap := innerWidth - lipgloss.Width(content) - lipgloss.Width(countRendered)
+		gap := innerWidth - lipgloss.Width(content) - lipgloss.Width(countText)
 		if gap < 1 {
 			gap = 1
 		}
-		full := content + strings.Repeat(" ", gap) + countRendered
+		full := content + strings.Repeat(" ", gap) + countText
 		rendered := styles.SidebarItemSelected.Width(m.width - 1).Render(full)
 		if idx > 0 {
 			return "\n" + rendered
@@ -1209,7 +1267,7 @@ func (m SidebarModel) renderGroupHeader(name string, count, idx int, isCursor, h
 		ghStyle, gcStyle, fill = ghStyle.Background(styles.ColorBgHover), gcStyle.Background(styles.ColorBgHover), fill.Background(styles.ColorBgHover)
 	}
 	left := ghStyle.Render(fmt.Sprintf("%s %s", arrow, name))
-	right := gcStyle.Render(m.groupCount(name, count))
+	right := gcStyle.Render(countText)
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right) - 1
 	if gap < 1 {
 		gap = 1
@@ -1228,7 +1286,10 @@ func (m SidebarModel) renderGroupHeader(name string, count, idx int, isCursor, h
 // left of the status icon so turning numbers on never moves or narrows the row.
 // The selected row shows its bar instead.
 func (m SidebarModel) renderSessionItem(s *session.Session, isCursor, hovered bool, num string) []string {
-	relTime := relativeTime(time.Since(s.LastActivity))
+	relTime := ""
+	if !s.LastActivity.IsZero() {
+		relTime = relativeTime(time.Since(s.LastActivity))
+	}
 	if m.IsPinned(s) {
 		relTime = styles.IconPin + " " + relTime
 	}
@@ -1466,14 +1527,25 @@ func sessionIconProps(s *session.Session, bg session.Background, frame int) (lip
 	return statusIconProps(status, frame)
 }
 
-func (m *SidebarModel) sessionIcon(s *session.Session) string {
+// statusIcon is a status icon as drawn.
+type statusIcon struct {
+	fg lipgloss.Color
+	ch string
+}
+
+func (m *SidebarModel) iconOf(s *session.Session) statusIcon {
 	fg, ch := sessionIconProps(s, m.background[s.ID], m.breathingFrame)
-	return lipgloss.NewStyle().Foreground(fg).Render(ch)
+	return statusIcon{fg, ch}
+}
+
+func (m *SidebarModel) sessionIcon(s *session.Session) string {
+	icon := m.iconOf(s)
+	return lipgloss.NewStyle().Foreground(icon.fg).Render(icon.ch)
 }
 
 func (m *SidebarModel) sessionIconWithBg(s *session.Session, bg lipgloss.Color) string {
-	fg, ch := sessionIconProps(s, m.background[s.ID], m.breathingFrame)
-	return lipgloss.NewStyle().Foreground(fg).Background(bg).Render(ch)
+	icon := m.iconOf(s)
+	return lipgloss.NewStyle().Foreground(icon.fg).Background(bg).Render(icon.ch)
 }
 
 // sessionTitle returns the best display name for a session:
@@ -1492,6 +1564,7 @@ func shortPath(cwd, projectName string) string {
 	if cwd == "" {
 		return projectName
 	}
+	cwd = plainText(cwd)
 	parts := strings.Split(filepath.ToSlash(cwd), "/")
 	if len(parts) >= 2 {
 		return strings.Join(parts[len(parts)-2:], "/")

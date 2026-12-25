@@ -35,6 +35,7 @@ type dropMark struct {
 // DragSessionOver marks where the session in pane src would land if dropped at
 // sidebar-local (x, y) and returns that drop; ok is false where it can't land.
 func (m *SidebarModel) DragSessionOver(x, y int, src string) (SessionDrop, bool) {
+	m.dragging = true
 	if d, ok := m.onDropLine(x, y); ok {
 		return d.sess, true
 	}
@@ -91,6 +92,7 @@ func (m *SidebarModel) sessionDropMark(hit SidebarHit, src string) *dropMark {
 // DragGroupOver marks where group src would land if dropped at sidebar-local
 // (x, y): it takes the slot of the group under the point.
 func (m *SidebarModel) DragGroupOver(x, y int, src string) (GroupDrop, bool) {
+	m.dragging = true
 	if d, ok := m.onDropLine(x, y); ok {
 		return d.group, true
 	}
@@ -124,8 +126,15 @@ func (m *SidebarModel) DragGroupOver(x, y int, src string) (GroupDrop, bool) {
 // IsCollapsed reports whether group name is collapsed.
 func (m *SidebarModel) IsCollapsed(name string) bool { return m.collapsed[name] }
 
-// ClearDrop removes the drag marker.
-func (m *SidebarModel) ClearDrop() { m.setDrop(nil) }
+// ClearDrop ends the drag: the marker goes and the list scrolls back to the selection.
+func (m *SidebarModel) ClearDrop() {
+	if !m.dragging {
+		return
+	}
+	m.dragging = false
+	m.drop = nil
+	m.syncViewport()
+}
 
 // ScrollBy scrolls the list by delta lines without moving the selection.
 func (m *SidebarModel) ScrollBy(delta int) {

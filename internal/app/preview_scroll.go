@@ -33,10 +33,10 @@ func (m Model) paneScroller() paneScroller {
 // (Claude keeps its transcript out of tmux history), else "" for the viewport.
 func (m Model) selfScrollTarget() string {
 	sel := m.sidebar.SelectedSession()
-	if sel == nil || sel.Status == session.StatusClosed || sel.Subprocess || sel.TmuxTarget != m.wheelTarget {
+	if sel == nil || sel.Status == session.StatusClosed || sel.Subprocess || paneAddr(sel) != m.wheelTarget {
 		return ""
 	}
-	return sel.TmuxTarget
+	return paneAddr(sel)
 }
 
 // forwardWheel hands one wheel tick at screen cell (x, y) to a self-scrolling
@@ -83,7 +83,7 @@ func scrolledCmd(target string, send func() error) tea.Cmd {
 // onPaneScrolled captures the preview right after a forwarded scroll; one capture
 // runs at a time and scrolls landing meanwhile queue a single follow-up.
 func (m Model) onPaneScrolled(target string) (tea.Model, tea.Cmd) {
-	if sel := m.sidebar.SelectedSession(); sel == nil || sel.TmuxTarget != target {
+	if sel := m.sidebar.SelectedSession(); sel == nil || paneAddr(sel) != target {
 		return m, nil
 	}
 	if m.scrollCaptureInFlight {
@@ -107,7 +107,7 @@ func (m *Model) finishScrollCapture() tea.Cmd {
 	return cmd
 }
 
-func (m Model) scrollCaptureCmd() tea.Cmd {
+func (m *Model) scrollCaptureCmd() tea.Cmd {
 	capture := m.capturePreviewCmd()
 	if capture == nil {
 		return nil

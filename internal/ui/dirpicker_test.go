@@ -1,14 +1,18 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/junegunn/fzf/src/util"
+	"github.com/thbits/naviClaude/internal/session"
 )
 
 func paths(cands []DirCandidate) []string {
@@ -300,6 +304,10 @@ func TestFilterCandidatesFzfSemantics(t *testing.T) {
 	}
 }
 
+func walkDirs(roots []walkRoot, limit int, skip func(p, name string) bool) []string {
+	return walkDirsCtx(context.Background(), roots, limit, skip)
+}
+
 func TestWalkDirs(t *testing.T) {
 	root := t.TempDir()
 	for _, d := range []string{
@@ -444,5 +452,80 @@ func TestDirPickerTwoStageLoad(t *testing.T) {
 		if _, ok := c().(dirHomeWalkMsg); ok {
 			t.Error("descend re-walked $HOME")
 		}
+	}
+}
+
+// Popups fit the terminal however long a path or name is, keeping a path's end.
+func TestPopupsWithLongPathsFitTheTerminal(t *testing.T) {
+	deep := "/w" + strings.Repeat("/some-directory", 12) + "/the-end"
+	for _, width := range []int{80, 100, 120} {
+		d := NewDirPicker()
+		d.zoxideFn = func() []string { return nil }
+		d.listDirsFn = func(string) []string { return []string{deep} }
+		d.walkFn = func(string, int) []string { return nil }
+		d.SetSize(width, 30)
+		drainCmd(&d, d.Show(deep+"/base-end", nil))
+		typeQuery(&d, "the-end")
+
+		s := NewSessionPicker()
+		s.SetTitle("Move " + strings.Repeat("long ", 40))
+		s.SetSize(width, 30)
+		s.Show([]string{strings.Repeat("name-", 40)}, "")
+		s, _ = s.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("name")})
+
+		dt := NewDetail()
+		dt.SetSize(width, 30)
+		dt.Show(&session.Session{ID: "a", ProjectName: "p", CWD: deep, SessionFile: deep + ".jsonl", Slug: strings.Repeat("slug-", 40)})
+
+		for name, v := range map[string]string{"dir picker": d.View(), "session picker": s.View(), "detail": dt.View()} {
+			if w := lipgloss.Width(v); w > width {
+				t.Errorf("%s is %d columns wide on a %d-column terminal", name, w, width)
+			}
+		}
+		if v := ansi.Strip(d.View()); !strings.Contains(v, "the-end ") || !strings.Contains(v, "base-end") {
+			t.Errorf("dir picker cut the end of a path:\n%s", v)
+		}
+		if v := ansi.Strip(dt.View()); !strings.Contains(v, "the-end.jsonl") {
+			t.Errorf("detail cut the end of a path:\n%s", v)
+		}
+	}
+}
+
+func TestShiftPositionsFollowsTheCut(t *testing.T) {
+	full := "/aaa/bbb/ccc"
+	text := truncateDisplayLeft(full, 6) // "…b/ccc"
+	pos := shiftPositions(map[int]bool{1: true, 9: true, 11: true}, len([]rune(full))-len([]rune(text)))
+	runes := []rune(text)
+	if len(pos) != 2 || !pos[3] || !pos[5] || runes[3] != 'c' || runes[5] != 'c' {
+		t.Errorf("positions in %q = %v, want 3 and 5", text, pos)
+	}
+}
+
+// Leaving a base, or closing the picker, stops the walks started for it.
+func TestDirPickerCancelsStaleWalks(t *testing.T) {
+	base := t.TempDir()
+	m := NewDirPicker()
+	m.homeDir = base
+	stale := m.walkCmd(base)
+	fresh := m.walkCmd(base)
+	home := m.homeWalkCmd()
+	if msg := stale(); msg != nil {
+		t.Errorf("a superseded walk reported %T", msg)
+	}
+	if _, ok := fresh().(dirWalkMsg); !ok {
+		t.Error("the current walk was cancelled")
+	}
+	m.Hide()
+	if msg := home(); msg != nil {
+		t.Errorf("the home walk of a closed picker reported %T", msg)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := os.Mkdir(filepath.Join(base, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := walkDirsCtx(ctx, []walkRoot{{base, 3}}, 10, func(_, _ string) bool { return false }); len(got) != 0 {
+		t.Errorf("a cancelled walk still read directories: %v", got)
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/hookfile"
 	"github.com/thbits/naviClaude/internal/notify"
+	"github.com/thbits/naviClaude/internal/tmux"
 )
 
 // Attention values stored in the pane's @naviclaude_attn option.
@@ -56,11 +57,11 @@ type engine struct {
 	sleep         func(time.Duration)
 	lock          func() func()
 	logf          func(format string, args ...any)
-	poll          time.Duration // watcher poll interval
-	maxLife       time.Duration // watcher gives up after this long
-	nested        bool          // hooks of a headless run nested in another session's pane
-	pid           int           // agent process of the session, 0 when unknown
-	fallbackTitle string        // banner title when the event names none
+	poll          time.Duration         // watcher poll interval
+	maxLife       time.Duration         // watcher gives up after this long
+	pid           int                   // agent process of the session, 0 when unknown
+	findPID       func(pane string) int // looks up pane's agent process, 0 when there is none
+	fallbackTitle string                // banner title when the event names none
 }
 
 // newEngine builds an engine for h's hook events; h may be nil for pane-only clears.
@@ -82,6 +83,7 @@ func newEngine(cfg config.Notifications, h harness.Harness) *engine {
 		if sp, ok := harness.AsState(h); ok {
 			e.native = sp.LiveState
 		}
+		e.findPID = func(pane string) int { return agentPIDs(h, []string{pane})[pane] }
 		if label := h.Info().Label; label != "" {
 			e.fallbackTitle = label
 		}
@@ -123,15 +125,13 @@ func (e *engine) confirm(pane, sessionID string, want func(status string) bool, 
 // Raise handles an attention or done event for pane and, when it marks the
 // pane, keeps watching until the attention is resolved.
 func (e *engine) Raise(kind Kind, pane, sessionID string) {
-	if e.nested {
-		return
-	}
 	attn, sound, want, window := Waiting, notify.Request, isWaiting, 1500*time.Millisecond
 	if kind == KindDone {
 		attn, sound, want, window = Done, notify.Done, isIdle, 700*time.Millisecond
 	}
-	var turn string // busy token of the turn this Stop ends
-	if kind == KindDone {
+	ended := kind == KindDone // stays true when the turn ended in a plan prompt
+	var turn string           // busy token of the turn this Stop ends
+	if ended {
 		if ps, err := e.tmux.Pane(pane); err == nil {
 			turn = ps.Busy
 		}
@@ -156,6 +156,11 @@ func (e *engine) Raise(kind Kind, pane, sessionID string) {
 	if err != nil {
 		unlock()
 		e.logf("%s %s: %v", kind, pane, err)
+		return
+	}
+	if ended && ps.Busy != "" && ps.Busy != turn {
+		unlock()
+		e.logf("%s %s: a new turn started, not raising", kind, pane)
 		return
 	}
 	if kind == KindDone && ps.Busy != "" {
@@ -243,8 +248,12 @@ func (e *engine) claimRing() bool {
 }
 
 // watch polls until the attention it owns is resolved: the user looked at the
-// pane, Claude moved on, another event took over, or the pane closed.
+// pane, the agent moved on or was killed, another event took over, or the pane closed.
 func (e *engine) watch(pane, window, sessionID, attn, token string) {
+	pid := e.pid
+	if pid == 0 && attn == Waiting && e.findPID != nil {
+		pid = e.findPID(pane)
+	}
 	start := e.now()
 	for e.now().Sub(start) < e.maxLife {
 		e.sleep(e.poll)
@@ -267,6 +276,8 @@ func (e *engine) watch(pane, window, sessionID, attn, token string) {
 			case Done:
 				resolved = resolved || st.Status == harness.StatusBusy || isWaiting(st.Status)
 			}
+		} else if attn == Waiting && pid > 0 && !processAlive(pid) {
+			resolved = true // a killed agent waits for nobody
 		}
 		if resolved {
 			e.clearIfOwned(pane, token)
@@ -307,9 +318,6 @@ func (e *engine) MarkDone(pane string) {
 
 // End drops everything tracked on pane once its session exits.
 func (e *engine) End(pane string) {
-	if e.nested {
-		return
-	}
 	unlock := e.lock()
 	defer unlock()
 	ps, err := e.tmux.Pane(pane)
@@ -324,9 +332,6 @@ func (e *engine) End(pane string) {
 // the agent goes idle: an interrupted turn fires no Stop hook to clear it. Without a
 // state answer it stops once the agent process is gone.
 func (e *engine) Busy(pane, sessionID string) {
-	if e.nested {
-		return
-	}
 	token := newToken()
 	unlock := e.lock()
 	ps, err := e.tmux.Pane(pane)
@@ -412,7 +417,7 @@ func (e *engine) syncWindow(window string) {
 		return
 	}
 	if want == "" {
-		_ = e.tmux.RenameWindow(window, ws.OrigName)
+		_ = e.tmux.RenameWindow(window, tmux.EscapeFormat(ws.OrigName))
 		auto := map[string]string{optMarker: "", optOrigName: "", optOrigAuto: ""}
 		if ws.OrigAuto == "" {
 			auto["automatic-rename"] = "" // back to inheriting the global value
@@ -427,7 +432,7 @@ func (e *engine) syncWindow(window string) {
 		orig, origAuto = ws.Name, e.tmux.LocalAutoRename(window)
 	}
 	_ = e.tmux.SetWindowOptions(window, map[string]string{optOrigName: orig, optOrigAuto: origAuto})
-	_ = e.tmux.RenameWindow(window, markedName(orig, want))
+	_ = e.tmux.RenameWindow(window, markedName(tmux.EscapeFormat(orig), want))
 	_ = e.tmux.SetWindowOptions(window, map[string]string{optMarker: want})
 }
 

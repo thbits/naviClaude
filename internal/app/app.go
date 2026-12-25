@@ -64,12 +64,14 @@ type sessionRefreshMsg struct {
 	err    error
 
 	scanned map[string]agentHistory // fresh history per agent; one still on its first scan is absent
+	gen     int                     // refreshGen it was launched under
 }
 
 // previewCaptureMsg carries the result of an async preview capture.
 type previewCaptureMsg struct {
 	content       string
-	target        string
+	seq           int    // launch order, so a slow capture can't land over a newer one
+	target        string // the pane, as paneAddr names it
 	sessionID     string
 	status        session.SessionStatus
 	forwardsWheel bool // the pane scrolls itself on wheel events
@@ -122,7 +124,7 @@ type errMsg struct{ err error }
 
 // killDoneMsg reports that a session kill finished (err is nil on success).
 type killDoneMsg struct {
-	target string
+	target string // the pane, as paneAddr names it
 	err    error
 }
 
@@ -196,7 +198,7 @@ type Model struct {
 	err                  error              // last error, shown briefly
 	confirmKill          bool               // waiting for kill confirmation
 	confirmSession       *session.Session   // session pending kill confirmation
-	killing              map[string]bool    // tmux targets still quitting; hidden from refreshes until done
+	killing              map[string]bool    // panes (paneAddr) still quitting; hidden from refreshes until done
 	pendingNewTarget     string             // tmux target of a just-created session; kept until detected
 	pendingNewTmuxCWD    string             // CWD for the tmux session being named
 	pendingDirAction     dirAction          // which flow opened the directory picker
@@ -214,17 +216,28 @@ type Model struct {
 	// Metrics for currently selected session
 	currentMetrics   *session.SessionMetrics
 	metricsSessionID string // session ID the metrics belong to
+	metricsInFlight  bool   // a load for metricsSessionID is running
+	liveModel        string // model metricsSessionID last reported live; newer than currentMetrics after /model
+
+	detailSessionID string // session ID the detail popup shows
 
 	// Debounced selection sync (see deferSelectionChange).
 	selectionGen     int  // bumped per deferred move; only the latest settle runs
 	selectionPending bool // a settle is due; the panes still show the previous selection
 
-	refreshInFlight bool // a full session refresh is running; the ticker skips until it lands
+	refreshInFlight bool   // a full session refresh is running; the ticker skips until it lands
+	refreshGen      int    // bumped by refreshNow; results from an older generation are dropped
+	scanErr         string // last session-scan error shown, so a repeating one is shown once
+
+	captureSeq       int // preview captures launched
+	captureShown     int // newest capture applied
+	capturesInFlight int // captures running; the ticker skips meanwhile
 
 	// Changed-files right sidebar
 	rightPanelOpen        bool      // whether the changed-files sidebar is expanded
 	changedFilesSessionID string    // session ID the loaded changed files belong to
 	changedFilesMtime     time.Time // transcript mtime at last load, gates live refresh
+	changedFilesInFlight  bool      // a load or stamp check for changedFilesSessionID is running
 
 	background backgroundMsg // session ID -> running subagents and shells
 
@@ -383,7 +396,6 @@ func New(version string) Model {
 	// Initialize loading spinner.
 	s := spinner.New()
 	s.Spinner = spinner.Dot
-	s.Style = lipgloss.NewStyle().Foreground(styles.ColorBlue)
 	m.spinner = s
 
 	// Wire auto-collapse threshold and sort orders.
@@ -423,7 +435,7 @@ func New(version string) Model {
 	m.statusbar.SetKeyHints(shi)
 
 	if cfgErr != nil {
-		m.fail(fmt.Errorf("config: %w (using defaults)", cfgErr))
+		m.fail(fmt.Errorf("config: %w (using defaults for what could not be read)", cfgErr))
 	} else if conflicts := ValidateKeys(cfg.Keys); len(conflicts) > 0 {
 		msgs := make([]string, len(conflicts))
 		for i, c := range conflicts {
@@ -443,6 +455,15 @@ func New(version string) Model {
 func (m *Model) fail(err error) {
 	m.err = err
 	m.statusbar.SetError(err.Error())
+}
+
+// failScan shows a session-scan error once, not on every tick it repeats.
+func (m *Model) failScan(err error) {
+	if err.Error() == m.scanErr {
+		return
+	}
+	m.scanErr = err.Error()
+	m.fail(fmt.Errorf("session scan: %w", err))
 }
 
 // Init checks that tmux is available and starts the ticker commands.
@@ -507,7 +528,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// -- Tickers -------------------------------------------------------------
 	case tickPreviewMsg:
 		cmds = append(cmds, m.tickPreviewCmd())
-		cmds = append(cmds, m.capturePreviewCmd())
+		// A capture slower than the tick must not stack another one behind it.
+		if m.capturesInFlight == 0 {
+			cmds = append(cmds, m.capturePreviewCmd())
+		}
 		return m, tea.Batch(cmds...)
 
 	case selectRequestMsg:
@@ -559,12 +583,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != m.selectionGen || !m.selectionPending {
 			return m, nil // superseded by a later move or an immediate sync
 		}
-		cmd := m.afterSelectionChange()
-		return m, tea.Batch(cmd, m.capturePreviewCmd())
+		cmd := tea.Batch(m.afterSelectionChange(), m.capturePreviewCmd())
+		return m, cmd
 
 	case detailDataMsg:
 		// Drop a slow read if the popup has since moved to another session.
-		if sel := m.sidebar.SelectedSession(); sel != nil && sel.ID == msg.sessionID {
+		if msg.sessionID == m.detailSessionID {
 			m.detail.SetData(msg.messageCount, msg.startTime)
 		}
 		return m, nil
@@ -585,16 +609,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case metricsMsg:
+		if msg.sessionID == m.metricsSessionID {
+			m.metricsInFlight = false
+		}
 		// Only apply if metrics are still for the currently selected session.
 		if sel := m.sidebar.SelectedSession(); sel != nil && sel.ID == msg.sessionID {
 			m.currentMetrics = msg.metrics
+			if m.metricsSessionID != msg.sessionID {
+				m.liveModel = "" // it is the previous session's
+			}
 			m.metricsSessionID = msg.sessionID
 			m.sidebar.SetMetrics(msg.sessionID, msg.metrics)
-			m.preview.SetMetrics(msg.sessionID, msg.metrics)
+			m.showHeaderMetrics()
 		}
 		return m, nil
 
 	case changedFilesMsg:
+		if msg.sessionID == m.changedFilesSessionID {
+			m.changedFilesInFlight = false
+		}
+		if msg.unchanged {
+			return m, nil
+		}
 		// Only apply if the changed files are still for the selected session
 		// (a slow read must not repaint after the user navigated away).
 		if sel := m.sidebar.SelectedSession(); sel != nil && sel.ID == msg.sessionID {
@@ -603,15 +639,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rightSidebar.SetFiles(msg.files, sel.CWD)
 			m.sidebar.SetChangedFiles(msg.sessionID, msg.files)
 		} else if msg.sessionID == m.changedFilesSessionID {
-			// The tick already claimed this load's stamp; forget the session so
-			// settling back on it reloads instead of keeping the stale list.
+			// Forget the session so settling back on it reloads instead of
+			// keeping the stale list.
 			m.changedFilesSessionID = ""
 		}
 		return m, nil
 
 	case sidebarDetailMsg:
-		m.applySidebarDetail(msg)
-		return m, nil
+		cmd := m.applySidebarDetail(msg)
+		return m, cmd
 
 	case backgroundMsg:
 		m.background = msg
@@ -640,10 +676,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case activeSessionsMsg:
 		var saveCmd tea.Cmd
 		if msg.err != nil {
-			m.err = msg.err
+			m.failScan(msg.err)
 		} else {
 			active := m.mergePendingPlaceholder(msg.active)
 			m.markRestoring(active, time.Now())
+			m.applyAliases(active)
 			m.activeSessions = active
 			saveCmd = m.saveLiveStateCmd(active)
 			// Pushing active-only would briefly drop closed sessions and jump the
@@ -661,6 +698,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// Fire metrics load for the initially selected session.
 				if sel.ID != "" && sel.ID != m.metricsSessionID {
 					m.metricsSessionID = sel.ID
+					m.metricsInFlight = true
 					return m, tea.Batch(m.refreshHistoryCmd(), loadMetricsCmd(m.harnessFor(sel), sel), restoreCmd, saveCmd)
 				}
 			}
@@ -678,12 +716,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case historySessionsMsg:
 		m.setHistory(msg.harness, msg.history)
 		m.loaded = m.historyLoaded()
+		m.activeSessions = m.mergePendingPlaceholder(m.activeSessions)
 		closed, all := m.closedSessions(m.activeSessions)
 
 		// Merge active + closed for the sidebar.
 		combined := make([]*session.Session, 0, len(m.activeSessions)+len(closed))
 		combined = append(combined, m.activeSessions...)
 		combined = append(combined, closed...)
+		m.applyAliases(combined)
 		m.sessions = combined
 		prevSel := m.selectionIdentity()
 		if !m.search.IsActive() {
@@ -694,6 +734,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		allCombined := make([]*session.Session, 0, len(m.activeSessions)+len(all))
 		allCombined = append(allCombined, m.activeSessions...)
 		allCombined = append(allCombined, all...)
+		m.applyAliases(allCombined)
 		m.allSessions = allCombined
 		m.search.SetSessions(allCombined)
 
@@ -723,12 +764,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// -- Full combined refresh (from periodic ticker) -----------------------
 	case sessionRefreshMsg:
+		if msg.gen < m.refreshGen {
+			// Scanned before a kill, creation or move whose own refresh is still due.
+			return m, nil
+		}
 		m.refreshInFlight = false
 		var cmd tea.Cmd
 		if msg.err != nil {
 			m.loaded = true
-			m.err = msg.err
+			m.failScan(msg.err)
 		} else {
+			m.scanErr = ""
 			for name, h := range msg.scanned {
 				m.setHistory(name, h)
 			}
@@ -747,10 +793,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.afterScroll {
 			follow = m.finishScrollCapture()
 		}
+		if msg.seq > 0 {
+			m.capturesInFlight--
+			if msg.seq < m.captureShown {
+				return m, follow
+			}
+		}
 		// Drop results for a session the user navigated away from; match the ID too,
 		// since a new session can reuse a closed one's pane target.
-		if sel := m.sidebar.SelectedSession(); sel == nil || sel.TmuxTarget != msg.target || sel.ID != msg.sessionID {
+		if sel := m.sidebar.SelectedSession(); sel == nil || paneAddr(sel) != msg.target || sel.ID != msg.sessionID {
 			return m, follow
+		}
+		if msg.seq > 0 {
+			m.captureShown = msg.seq
 		}
 		m.wheelTarget = ""
 		if msg.forwardsWheel && msg.err == nil {
@@ -795,7 +850,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.enterNewSessionPassthrough(placeholder)
 		// Fire a refresh so the real session (with ID etc.) replaces the placeholder.
-		return m, tea.Batch(m.refreshSessionsCmd(), m.reloadMetricsForSelection(placeholder))
+		cmd := tea.Batch(m.refreshNow(), m.reloadMetricsForSelection(placeholder))
+		return m, cmd
 
 	case resumeMsg:
 		if msg.err != nil {
@@ -809,8 +865,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pendingResumeJump = false
 			m.persistViewState()
 			m.restorePreviewedPane()
-			_ = m.tmuxClient.SwitchClient(msg.tmuxTarget)
-			_ = m.tmuxClient.SelectPane(msg.tmuxTarget)
+			pane := msg.tmuxTarget
+			if msg.paneID != "" {
+				pane = msg.paneID
+			}
+			_ = m.tmuxClient.SwitchClient(pane)
+			_ = m.tmuxClient.SelectPane(pane)
 			return m, tea.Quit
 		}
 		// Enter-style resume: focus a placeholder carrying the closed session's
@@ -834,7 +894,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// LastActivity keeps the closed session's time for display;
 		// enterNewSessionPassthrough expands the group so the row stays visible.
 		m.enterNewSessionPassthrough(placeholder)
-		return m, tea.Batch(m.refreshSessionsCmd(), m.reloadMetricsForSelection(placeholder))
+		cmd := tea.Batch(m.refreshNow(), m.reloadMetricsForSelection(placeholder))
+		return m, cmd
 
 	case newTmuxSessionMsg:
 		if msg.err != nil {
@@ -856,7 +917,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			placeholder.ProjectName = msg.harness
 		}
 		m.enterNewSessionPassthrough(placeholder)
-		return m, tea.Batch(m.refreshSessionsCmd(), m.reloadMetricsForSelection(placeholder))
+		cmd := tea.Batch(m.refreshNow(), m.reloadMetricsForSelection(placeholder))
+		return m, cmd
 
 	case closedPreviewMsg:
 		if sel := m.sidebar.SelectedSession(); sel == nil || sel.Key() != msg.key {
@@ -885,7 +947,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.fail(msg.err)
 		}
-		return m, m.refreshSessionsCmd()
+		cmd := m.refreshNow()
+		return m, cmd
 
 	// -- Key input -----------------------------------------------------------
 	case tea.KeyMsg:
@@ -910,7 +973,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusbar.SetError("paste failed: " + msg.err.Error())
 			return m, nil
 		}
-		return m, m.capturePreviewCmd()
+		cmd := m.capturePreviewCmd()
+		return m, cmd
 	}
 
 	// Route unmatched messages to the open picker: its candidate-load result is
@@ -934,6 +998,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View renders the full UI. No loading overlay -- show the layout immediately.
 func (m Model) View() string {
+	m.spinner.Style = lipgloss.NewStyle().Foreground(styles.ColorBlue) // per frame, to follow the theme
 	if m.width == 0 || m.height == 0 {
 		return m.spinner.View() + " Initializing..."
 	}
@@ -1301,11 +1366,8 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if sess == nil {
 			return m, nil
 		}
-		m.detail.Show(sess)
-		m.detail.SetAgent(m.agentLabel(sess))
-		m.mode = ModeDetail
-		m.statusbar.SetMode(ModeDetail.String())
-		return m, loadDetailDataCmd(m.harnessFor(sess), sess)
+		cmd := m.openDetail(sess)
+		return m, cmd
 
 	case m.keys.Stats:
 		m.statsModel.Show()
@@ -1425,8 +1487,8 @@ func (m *Model) afterSelectionChange() tea.Cmd {
 		// No session selected: clear the changed-files list.
 		m.rightSidebar.Reset()
 		m.changedFilesSessionID = ""
-	} else if m.sidebar.StatusFilter() != ui.FilterNone {
-		// The filter left no row: don't keep previewing a session it hides.
+	} else {
+		// No row is left, all ended or filtered out: don't keep previewing a gone one.
 		m.selectPreviewSession(nil)
 		m.preview.SetSession(nil)
 		m.preview.SetContent("")
@@ -1503,7 +1565,7 @@ func (m Model) handlePassthroughKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.statusbar.SetError("session ended — returned to list mode")
 			return m, nil
 		}
-		if err := m.passthrough.SendKey(sess.TmuxTarget, msg); err != nil {
+		if err := m.passthrough.SendKey(paneAddr(sess), msg); err != nil {
 			// Send-keys failed; session may have died.
 			m.mode = ModeList
 			m.preview.SetPassthrough(false)
@@ -1514,7 +1576,8 @@ func (m Model) handlePassthroughKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		// Eager capture: refresh preview immediately after sending a key
 		// so the user sees the result without waiting for the next tick.
-		return m, m.capturePreviewCmd()
+		cmd := m.capturePreviewCmd()
+		return m, cmd
 	}
 }
 
@@ -1547,7 +1610,9 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// Select and enter passthrough for active sessions.
-		m.selectSessionInSidebar(sess)
+		if !m.selectSessionInSidebar(sess) {
+			return m, nil
+		}
 		return m, m.setFocus(ModePassthrough)
 
 	case KeyJumpFromPT:
@@ -1562,7 +1627,9 @@ func (m Model) handleSearchKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.endSearch()
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
-		m.selectSessionInSidebar(sess)
+		if !m.selectSessionInSidebar(sess) {
+			return m, nil
+		}
 		return m.jumpToPane()
 
 	case "pgup":
@@ -1648,6 +1715,10 @@ func (m Model) startRenameSession() (tea.Model, tea.Cmd) {
 	sess := m.sidebar.SelectedSession()
 	if sess == nil {
 		return m.startRenameGroup(m.sidebar.SelectedGroupName())
+	}
+	if sess.Key() == "" {
+		m.statusbar.SetError("can't rename yet: this session has no id")
+		return m, nil
 	}
 	m.renameSessionID = sess.Key()
 	m.mode = ModeRenameSession
@@ -1767,7 +1838,12 @@ func (m Model) jumpToPane() (tea.Model, tea.Cmd) {
 	if sess.Attention != "" {
 		attention.Clear(m.cfg.Notifications, sess.TmuxPaneID)
 	}
-	return m.switchAway(sess.TmuxTarget)
+	target := paneAddr(sess)
+	// Grouped tmux sessions share pane ids, so only the full target names the listed one.
+	if sess.TmuxTarget != "" && m.tmuxClient.PaneID(sess.TmuxTarget) == sess.TmuxPaneID {
+		target = sess.TmuxTarget
+	}
+	return m.switchAway(target)
 }
 
 // switchAway hands the tmux client to target and quits naviClaude.
@@ -1880,19 +1956,20 @@ func (m Model) handleKillConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // killSessionCmd hides sess at once and kills it off the event loop; exit hooks
 // can take seconds, so refreshes skip it until killDoneMsg arrives.
 func (m *Model) killSessionCmd(sess *session.Session) tea.Cmd {
-	target := sess.TmuxTarget
+	target := paneAddr(sess)
 	if m.killing == nil {
 		m.killing = map[string]bool{}
 	}
 	m.killing[target] = true
+	prev := m.selectionIdentity()
 	m.removeSession(target)
 	manager := m.manager
-	return func() tea.Msg {
+	return joinCmds(m.syncSelectionAfterRebuild(prev), func() tea.Msg {
 		if err := manager.Kill(sess); err != nil {
 			return killDoneMsg{target: target, err: fmt.Errorf("kill: %w", err)}
 		}
 		return killDoneMsg{target: target}
-	}
+	})
 }
 
 // forkResumeCmd runs a harness fork-resume off the event loop, emitting an
@@ -2240,16 +2317,15 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 			return m.openResumePicker(sess, false)
 		}
 		// A right-click menu leaves the selection alone, so focusing has to move it.
+		prev := m.selectionIdentity()
+		if !m.selectSessionInSidebar(sess) {
+			return m, nil
+		}
 		var cmd tea.Cmd
-		if sel := m.sidebar.SelectedSession(); sel == nil || sel.Key() != sess.Key() {
-			m.selectSessionInSidebar(sess)
+		if m.selectionIdentity() != prev {
 			cmd = m.afterSelectionChange()
 		}
-		m.unreadHoldPane = ""
-		m.clearPreviewSearch()
-		m.mode = ModePassthrough
-		m.preview.SetPassthrough(true)
-		m.statusbar.SetMode(ModePassthrough.String())
+		cmd = joinCmds(cmd, m.setFocus(ModePassthrough))
 		return m, cmd
 
 	case "mark_unread":
@@ -2258,7 +2334,10 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		if sess.TmuxPaneID == "" {
 			return m, nil
 		}
-		m.unreadHoldPane = sess.TmuxPaneID
+		// Only the previewed session counts as seen, so only it needs the hold.
+		if sel := m.sidebar.SelectedSession(); sel != nil && sel.TmuxPaneID == sess.TmuxPaneID {
+			m.unreadHoldPane = sess.TmuxPaneID
+		}
 		sess.Attention = attention.Done // show it now; the next refresh reads it back from tmux
 		cfg, pane := m.cfg.Notifications, sess.TmuxPaneID
 		return m, func() tea.Msg {
@@ -2269,7 +2348,9 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 	case "jump":
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
-		m.selectSessionInSidebar(sess)
+		if !m.selectSessionInSidebar(sess) {
+			return m, nil
+		}
 		return m.jumpToPane()
 
 	case "toggle_pin":
@@ -2307,14 +2388,12 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 			m.statusbar.SetError("cannot determine current tmux session")
 			return m, nil
 		}
-		return m, tea.Batch(m.forkResumeCmd(sess, target), m.refreshSessionsCmd())
+		cmd := tea.Batch(m.forkResumeCmd(sess, target), m.refreshNow())
+		return m, cmd
 
 	case "detail":
-		m.detail.Show(sess)
-		m.detail.SetAgent(m.agentLabel(sess))
-		m.mode = ModeDetail
-		m.statusbar.SetMode(ModeDetail.String())
-		return m, loadDetailDataCmd(m.harnessFor(sess), sess)
+		cmd := m.openDetail(sess)
+		return m, cmd
 
 	case "copy_name":
 		m.mode = ModeList
@@ -2536,12 +2615,21 @@ func (m Model) refreshHistoryCmd() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// refreshNow refreshes after a change of our own, superseding any scan already
+// running: that one may predate the change and undo it on screen.
+func (m *Model) refreshNow() tea.Cmd {
+	m.refreshGen++
+	m.refreshInFlight = true
+	return m.refreshSessionsCmd()
+}
+
 // refreshSessionsCmd performs the full combined refresh (used by periodic ticker). It skips
 // the history of an agent still on its first scan, which would hold back every status.
 func (m Model) refreshSessionsCmd() tea.Cmd {
 	detector := m.detector
 	reg := m.registry
 	closedHours := m.closedSessionHours
+	gen := m.refreshGen
 	ready := slices.DeleteFunc(m.historyAgents(), func(a historyAgent) bool {
 		_, scanned := m.history[a.name]
 		return !scanned
@@ -2550,7 +2638,7 @@ func (m Model) refreshSessionsCmd() tea.Cmd {
 	return func() tea.Msg {
 		active, err := detector.Detect()
 		if err != nil {
-			return sessionRefreshMsg{err: err}
+			return sessionRefreshMsg{err: err, gen: gen}
 		}
 
 		byHarness := partitionByHarness(reg, active)
@@ -2560,12 +2648,13 @@ func (m Model) refreshSessionsCmd() tea.Cmd {
 			scanned[a.name] = scanHistory(a.provider, closedHours, buildActiveIDSet(list))
 			fillSummaries(list, loadPrompts(a.provider, list))
 		}
-		return sessionRefreshMsg{active: active, scanned: scanned}
+		return sessionRefreshMsg{active: active, scanned: scanned, gen: gen}
 	}
 }
 
 func (m *Model) applySessionRefresh(msg sessionRefreshMsg) tea.Cmd {
 	prevSel := m.selectionIdentity()
+	prevSess := m.sidebar.SelectedSession()
 
 	msg.active = m.dropKilling(msg.active)
 	// Store active sessions for progressive merge.
@@ -2587,8 +2676,9 @@ func (m *Model) applySessionRefresh(msg sessionRefreshMsg) tea.Cmd {
 	if m.confirmKill && m.confirmSession != nil {
 		found := false
 		for _, s := range combined {
-			if s.TmuxTarget == m.confirmSession.TmuxTarget {
+			if samePane(s, m.confirmSession) {
 				found = true
+				m.sidebar.ConfirmKillTarget = s.TmuxTarget // renumbering moves it
 				break
 			}
 		}
@@ -2621,7 +2711,34 @@ func (m *Model) applySessionRefresh(msg sessionRefreshMsg) tea.Cmd {
 		m.sidebar.SetSessions(m.search.Results())
 	}
 
+	// Forwarded keys must never silently retarget to the row the cursor fell onto.
+	if m.mode == ModePassthrough && prevSess != nil && !samePane(prevSess, m.sidebar.SelectedSession()) {
+		m.setFocus(ModeList)
+		m.statusbar.SetError("session ended — returned to list mode")
+	}
+
 	return tea.Batch(m.syncSelectionAfterRebuild(prevSel), m.saveLiveStateCmd(msg.active))
+}
+
+// paneAddr is how tmux commands address s's pane: by its stable id, since
+// renumber-windows shifts "session:window.pane" targets between scans.
+func paneAddr(s *session.Session) string {
+	if s.TmuxPaneID != "" {
+		return s.TmuxPaneID
+	}
+	return s.TmuxTarget
+}
+
+// samePane reports whether a and b are the same tmux pane; without an id on both
+// (a new session's placeholder can lack one) the target decides.
+func samePane(a, b *session.Session) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	if a.TmuxPaneID != "" && b.TmuxPaneID != "" {
+		return a.TmuxPaneID == b.TmuxPaneID
+	}
+	return a.TmuxTarget != "" && a.TmuxTarget == b.TmuxTarget
 }
 
 // selectionIdentity names the current sidebar selection across list rebuilds.
@@ -2656,7 +2773,8 @@ func (m *Model) clearSeenAttentionCmd() tea.Cmd {
 		if s.Attention == "" || s.TmuxPaneID == "" {
 			continue
 		}
-		seen := sel != nil && sel.TmuxPaneID == s.TmuxPaneID && s.TmuxPaneID != m.unreadHoldPane
+		// Mid-navigation the preview still shows the previous session.
+		seen := sel != nil && !m.selectionPending && sel.TmuxPaneID == s.TmuxPaneID && s.TmuxPaneID != m.unreadHoldPane
 		stale := s.Attention == attention.Waiting && s.NativeStatus && s.Status != session.StatusWaiting
 		if seen || stale {
 			panes = append(panes, s.TmuxPaneID)
@@ -2758,7 +2876,7 @@ func (m *Model) restorePreviewedPane() {
 // Preview capture (async command)
 // ---------------------------------------------------------------------------
 
-func (m Model) capturePreviewCmd() tea.Cmd {
+func (m *Model) capturePreviewCmd() tea.Cmd {
 	sess := m.sidebar.SelectedSession()
 	if sess == nil || m.selectionPending {
 		// Mid-navigation the preview still shows the previous session; the
@@ -2776,7 +2894,10 @@ func (m Model) capturePreviewCmd() tea.Cmd {
 		return nil
 	}
 
-	target := sess.TmuxTarget
+	m.captureSeq++
+	m.capturesInFlight++
+	seq := m.captureSeq
+	target := paneAddr(sess)
 	sessionID := sess.ID
 	statusSess := *sess
 	h := m.harnessFor(sess)
@@ -2791,7 +2912,7 @@ func (m Model) capturePreviewCmd() tea.Cmd {
 	return func() tea.Msg {
 		content, forwardsWheel, err := captureEngine.Capture(target, showCursor, maxWidth)
 		if err != nil {
-			return previewCaptureMsg{err: err, target: target, sessionID: sessionID}
+			return previewCaptureMsg{err: err, seq: seq, target: target, sessionID: sessionID}
 		}
 
 		// The harness's native status is authoritative when available; content
@@ -2803,6 +2924,7 @@ func (m Model) capturePreviewCmd() tea.Cmd {
 
 		return previewCaptureMsg{
 			content:       content,
+			seq:           seq,
 			target:        target,
 			sessionID:     sessionID,
 			status:        status,
@@ -2821,6 +2943,16 @@ func (m Model) loadClosedPreviewCmd(sess *session.Session) tea.Cmd {
 		msg.key = key
 		return msg
 	}
+}
+
+// printableLines splits transcript text into lines safe to draw: a terminal would
+// obey an escape sequence in them (clipboard write, clear screen).
+func printableLines(text string) []string {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = session.Printable(ansi.Strip(line))
+	}
+	return lines
 }
 
 // closedPreview renders sess's recent conversation for the preview pane.
@@ -2847,14 +2979,12 @@ func closedPreview(h harness.Harness, sess *session.Session) closedPreviewMsg {
 		}
 		if e.Role == "user" {
 			b.WriteString("\n  " + styles.ConversationUserLabel.Render("You") + "\n")
-			lines := strings.Split(e.Text, "\n")
-			for _, line := range lines {
+			for _, line := range printableLines(e.Text) {
 				b.WriteString("  " + styles.ConversationUserText.Render("  "+line) + "\n")
 			}
 		} else {
 			b.WriteString("\n  " + styles.ConversationAssistantLabel.Render(assistantLabel) + "\n")
-			lines := strings.Split(e.Text, "\n")
-			for _, line := range lines {
+			for _, line := range printableLines(e.Text) {
 				b.WriteString("  " + styles.ConversationAssistantText.Render("  "+line) + "\n")
 			}
 		}
@@ -2997,17 +3127,29 @@ func (m Model) rightSidebarWidth() int {
 // Session selection helper
 // ---------------------------------------------------------------------------
 
-// selectSessionInSidebar moves the sidebar cursor and the preview to target.
-func (m *Model) selectSessionInSidebar(target *session.Session) {
+// selectSessionInSidebar moves the sidebar cursor and the preview to target. On
+// false the cursor is on another session, so the caller must not act on it.
+func (m *Model) selectSessionInSidebar(target *session.Session) bool {
 	if target == nil {
-		return
+		return false
 	}
-	if !m.sidebar.SelectByID(target.Key()) && m.sidebar.StatusFilter() != ui.FilterNone {
-		// Picked from a search the filter does not narrow: show it rather than hide it.
-		m.sidebar.SetStatusFilter(ui.FilterNone)
-		m.sidebar.SelectByID(target.Key())
+	if !m.selectInSidebar(target) {
+		m.statusbar.SetError("that session is no longer listed")
+		return false
 	}
 	m.preview.SetSession(target)
+	return true
+}
+
+// openDetail shows sess in the detail popup and loads its counts.
+func (m *Model) openDetail(sess *session.Session) tea.Cmd {
+	m.detail.Show(sess)
+	m.detail.SetAgent(m.agentLabel(sess))
+	m.detail.SetBackground(m.background[sess.ID])
+	m.detailSessionID = sess.ID
+	m.mode = ModeDetail
+	m.statusbar.SetMode(ModeDetail.String())
+	return loadDetailDataCmd(m.harnessFor(sess), sess)
 }
 
 // reloadMetricsForSelection clears and reloads metrics when sel differs from
@@ -3017,7 +3159,9 @@ func (m *Model) reloadMetricsForSelection(sel *session.Session) tea.Cmd {
 		return nil
 	}
 	m.currentMetrics = nil
+	m.liveModel = ""
 	m.metricsSessionID = sel.ID
+	m.metricsInFlight = sel.ID != ""
 	m.sidebar.SetMetrics(sel.ID, nil)
 	m.preview.SetMetrics(sel.ID, nil)
 	if sel.ID == "" {
@@ -3026,43 +3170,61 @@ func (m *Model) reloadMetricsForSelection(sel *session.Session) tea.Cmd {
 	return tea.Batch(loadMetricsCmd(m.harnessFor(sel), sel), loadSidebarDetailCmd(m.harnessFor(sel), sel))
 }
 
+// showHeaderMetrics gives the preview header the loaded metrics under the live
+// model: they load once per selection, and /model can switch it later.
+func (m *Model) showHeaderMetrics() {
+	metrics := m.currentMetrics
+	if metrics != nil && m.liveModel != "" {
+		live := *metrics
+		live.ModelID = m.liveModel
+		metrics = &live
+	}
+	m.preview.SetMetrics(m.metricsSessionID, metrics)
+}
+
 // reloadChangedFilesForSelection reloads the changed files for a new selection;
 // they feed the sidebar repo line too, so this runs with the panel closed.
 func (m *Model) reloadChangedFilesForSelection(sel *session.Session) tea.Cmd {
-	if sel == nil || sel.ID == "" || sel.ID == m.changedFilesSessionID {
+	if sel == nil || sel.ID == m.changedFilesSessionID {
 		return nil
 	}
 	m.changedFilesSessionID = sel.ID
-	m.changedFilesMtime = time.Time{} // pending load; suppress live refresh until it lands
+	if sel.ID == "" {
+		m.rightSidebar.Reset() // nothing to load; don't leave the previous session's files
+		return nil
+	}
+	m.changedFilesInFlight = true // suppresses the live refresh until it lands
 	m.rightSidebar.SetFiles(nil, sel.CWD)
 	return loadChangedFilesCmd(m.harnessFor(sel), sel)
 }
 
-// maybeRefreshChangedFilesCmd reloads the selected session's changed files once
-// its transcript advanced; the stat is per-tick cheap, the scan + git diff are not.
+// maybeRefreshChangedFilesCmd reloads the selected session's changed files once its
+// transcript advanced. The command checks that, since a harness's stamp can block.
 func (m *Model) maybeRefreshChangedFilesCmd() tea.Cmd {
 	sel := m.sidebar.SelectedSession()
-	if sel == nil || sel.ID == "" || m.selectionPending {
+	if sel == nil || m.selectionPending {
 		return nil
 	}
 	if sel.ID != m.changedFilesSessionID {
 		// Selected without a sync (startup, restore): load it now.
 		return m.reloadChangedFilesForSelection(sel)
 	}
-	if m.changedFilesMtime.IsZero() {
-		return nil // initial (or post-switch) load still in flight
+	if sel.ID == "" || m.changedFilesInFlight {
+		return nil
 	}
-	cf, ok := harness.AsChangedFiles(m.harnessFor(sel))
+	h := m.harnessFor(sel)
+	cf, ok := harness.AsChangedFiles(h)
 	if !ok {
 		return nil
 	}
-	stamp := cf.ChangeStamp(sel)
-	if !stamp.After(m.changedFilesMtime) {
-		return nil
+	m.changedFilesInFlight = true
+	snap, last := *sel, m.changedFilesMtime // the UI may change sel meanwhile
+	return func() tea.Msg {
+		if !cf.ChangeStamp(&snap).After(last) {
+			return changedFilesMsg{sessionID: snap.ID, unchanged: true}
+		}
+		return loadChangedFilesCmd(h, &snap)()
 	}
-	// Claim the stamp at launch so a load slower than the tick isn't launched again.
-	m.changedFilesMtime = stamp
-	return loadChangedFilesCmd(m.harnessFor(sel), sel)
 }
 
 // setFocus moves keyboard focus to target, applying passthrough enter/leave side
@@ -3085,6 +3247,7 @@ func (m *Model) setFocus(target Mode) tea.Cmd {
 	}
 	if target == ModePassthrough {
 		m.recordFocus(m.sidebar.SelectedSession())
+		m.sidebar.SetCursor(m.sidebar.Cursor()) // typing here settles the row: a lost one can't take the cursor back
 	}
 	m.mode = target
 	m.statusbar.SetMode(target.String())
@@ -3130,6 +3293,9 @@ func (m Model) nextFocusMode(forward bool) Mode {
 // applyAliases overlays user display-name aliases onto list in place, so
 // refresh, rename and search all show the same names.
 func (m *Model) applyAliases(list []*session.Session) {
+	if m.aliasStore == nil {
+		return
+	}
 	aliases := m.aliasStore.All()
 	if len(aliases) == 0 {
 		return
@@ -3144,6 +3310,7 @@ func (m *Model) applyAliases(list []*session.Session) {
 // enterNewSessionPassthrough selects a new/resumed placeholder at the front and
 // enters passthrough, expanding its group so a collapsed group can't hide it.
 func (m *Model) enterNewSessionPassthrough(placeholder *session.Session) {
+	m.dismissInputs()
 	// Neither a status filter nor a stale search may hide or outlive the new row.
 	m.sidebar.SetStatusFilter(ui.FilterNone)
 	m.clearPreviewSearch()
@@ -3156,6 +3323,39 @@ func (m *Model) enterNewSessionPassthrough(placeholder *session.Session) {
 	m.mode = ModePassthrough
 	m.preview.SetPassthrough(true)
 	m.statusbar.SetMode(ModePassthrough.String())
+}
+
+// dismissInputs cancels whatever covers the panes or takes keys, a popup over a
+// search included, so a pane can take focus without them.
+func (m *Model) dismissInputs() {
+	cancel := func(handle func(tea.KeyMsg) (tea.Model, tea.Cmd)) {
+		next, _ := handle(tea.KeyMsg{Type: tea.KeyEsc})
+		*m = next.(Model)
+	}
+	if m.confirmKill {
+		cancel(m.handleKillConfirm)
+	}
+	switch m.mode {
+	case ModeContextMenu:
+		cancel(m.handleContextMenuKey)
+	case ModeHelp:
+		cancel(m.handleHelpKey)
+	case ModeDetail:
+		cancel(m.handleDetailKey)
+	case ModeStats:
+		cancel(m.handleStatsKey)
+	case ModeThemePicker:
+		cancel(m.handleThemePickerKey)
+	case ModeNameInput:
+		cancel(m.handleNameInputKey)
+	case ModeRenameSession:
+		cancel(m.handleRenameSessionKey)
+	case ModeDirPicker:
+		cancel(m.handleDirPickerKey)
+	case ModeResumePicker:
+		cancel(m.handleResumePickerKey)
+	}
+	m.leaveSearchForAction()
 }
 
 // mergePendingPlaceholder clears pendingNewTarget once it appears in active;
@@ -3197,20 +3397,20 @@ func (m *Model) dropKilling(active []*session.Session) []*session.Session {
 	}
 	kept := make([]*session.Session, 0, len(active))
 	for _, s := range active {
-		if !m.killing[s.TmuxTarget] {
+		if !m.killing[paneAddr(s)] {
 			kept = append(kept, s)
 		}
 	}
 	return kept
 }
 
-// removeSession removes a session by tmux target from all internal lists and
-// rebuilds the sidebar immediately.
-func (m *Model) removeSession(tmuxTarget string) {
+// removeSession removes the session in pane (see paneAddr) from all internal lists
+// and rebuilds the sidebar immediately.
+func (m *Model) removeSession(pane string) {
 	filter := func(list []*session.Session) []*session.Session {
 		result := make([]*session.Session, 0, len(list))
 		for _, s := range list {
-			if s.TmuxTarget != tmuxTarget {
+			if paneAddr(s) != pane {
 				result = append(result, s)
 			}
 		}
@@ -3223,9 +3423,9 @@ func (m *Model) removeSession(tmuxTarget string) {
 	m.search.SetSessions(m.allSessions)
 }
 
-func (m *Model) updateSessionStatus(target string, status session.SessionStatus) {
+func (m *Model) updateSessionStatus(pane string, status session.SessionStatus) {
 	for _, s := range m.sessions {
-		if s.TmuxTarget == target {
+		if paneAddr(s) == pane {
 			if !s.Restoring {
 				s.Status = status
 			}

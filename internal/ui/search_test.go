@@ -1,9 +1,14 @@
 package ui
 
 import (
+	"strings"
 	"testing"
+	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/termenv"
 	"github.com/thbits/naviClaude/internal/session"
+	"github.com/thbits/naviClaude/internal/styles"
 )
 
 // resultIDs extracts the session IDs from the search results in order.
@@ -104,5 +109,82 @@ func TestResultsEmptyQueryIsCopy(t *testing.T) {
 	// The source slice must be untouched.
 	if sessions[0].ID != "a" || sessions[1].ID != "b" {
 		t.Errorf("m.sessions corrupted by reslicing Results(): order = %s,%s", sessions[0].ID, sessions[1].ID)
+	}
+}
+
+// The list shows a session's title or slug, so a search must find it by either.
+func TestSearchMatchesTheShownName(t *testing.T) {
+	m := NewSearch()
+	m.SetSessions([]*session.Session{
+		{ID: "a", ProjectName: "infra", DisplayName: "billing exporter"},
+		{ID: "b", ProjectName: "infra", Slug: "quiet-otter"},
+		{ID: "c", ProjectName: "infra"},
+	})
+	m.Activate()
+	for query, want := range map[string]string{"billing": "a", "otter": "b"} {
+		m.input.SetValue(query)
+		m.runSearch()
+		if got := resultIDs(m.Results()); !equalStrings(got, []string{want}) {
+			t.Errorf("search %q = %v, want [%s]", query, got, want)
+		}
+	}
+}
+
+// The theme can follow the OS while an input is open.
+func TestInputsFollowTheTheme(t *testing.T) {
+	forceColorProfile(t)
+	t.Cleanup(func() { styles.ApplyTheme(styles.Named("")) })
+	typed := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("zz")}
+
+	s, n, r, d, sp, p := NewSearch(), NewNameInput(), NewRenameInput(), NewDirPicker(), NewSessionPicker(), NewPreview(80, 10)
+	s.SetSize(40, 10)
+	n.SetSize(40)
+	r.SetSize(40)
+	s.Activate()
+	n.Activate()
+	r.ActivateWithValue("name")
+	d.Show("/w", nil)
+	sp.Show([]string{"a"}, "")
+	p.OpenSearch()
+	s, _ = s.Update(typed)
+	n, _ = n.Update(typed)
+	d, _ = d.Update(typed)
+	sp, _ = sp.Update(typed)
+	p.TypeSearch(typed)
+
+	old := termenv.TrueColor.Color(string(styles.ColorFg)).Sequence(false)
+	styles.ApplyTheme(styles.Named("catppuccin-latte"))
+	for name, v := range map[string]string{"search": s.View(), "name": n.View(), "rename": r.View(),
+		"dir picker": d.View(), "session picker": sp.View(), "preview search": p.View()} {
+		if strings.Contains(v, old) {
+			t.Errorf("%s input still uses the previous theme's text color", name)
+		}
+	}
+}
+
+// Renaming starts from the current name, which must survive a plain Enter.
+func TestRenameInputKeepsLongNames(t *testing.T) {
+	long := strings.Repeat("long-name-", 30)
+	m := NewRenameInput()
+	m.ActivateWithValue(long)
+	if got := m.Value(); got != long {
+		t.Errorf("a %d-character name was cut to %d", len(long), len(got))
+	}
+}
+
+func TestDetailShowsLocalStartAndEffectiveStatus(t *testing.T) {
+	old := time.Local
+	time.Local = time.FixedZone("test", 3*60*60)
+	t.Cleanup(func() { time.Local = old })
+
+	m := NewDetail()
+	m.Show(&session.Session{ID: "a", ProjectName: "p", Status: session.StatusIdle})
+	m.SetData(1, time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC))
+	if v := m.View(); !strings.Contains(v, "2026-01-02 13:00:00") {
+		t.Errorf("start time is not local:\n%s", v)
+	}
+	m.SetBackground(session.Background{Agents: 1})
+	if v := m.View(); !strings.Contains(v, session.StatusActive.String()) {
+		t.Errorf("a session with background work is not shown as working:\n%s", v)
 	}
 }

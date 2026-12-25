@@ -77,3 +77,13 @@ func TestPlaceOverlayAtKeepsSurroundingContent(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestPlaceOverlayWideRuneAcrossTheRightEdge(t *testing.T) {
+	bg := strings.Repeat("日", 10)
+	for x := range 6 {
+		got := PlaceOverlayAt(bg, "[x]", x, 0)
+		if w := ansi.StringWidth(got); w != 20 {
+			t.Errorf("x=%d: row is %d columns wide, want 20: %q", x, w, got)
+		}
+	}
+}

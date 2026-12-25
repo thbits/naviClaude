@@ -63,6 +63,9 @@ func (d *Detector) Detect() ([]*session.Session, error) {
 	}
 
 	tree := d.buildTree()
+	if err := tree.Err(); err != nil {
+		return nil, fmt.Errorf("detector: list processes: %w", err)
+	}
 
 	var sessions []*session.Session
 	for _, pane := range panes {
@@ -241,6 +244,7 @@ func (d *Detector) buildSession(h Harness, pane tmux.PaneInfo, pid int, tree *se
 		PaneTitle:    pane.Title,
 		Attention:    pane.Attention,
 		CWD:          pane.CurrentPath,
+		PaneCWD:      pane.CurrentPath,
 		Status:       session.StatusIdle,
 		LastActivity: time.Now(),
 		ProjectName:  filepath.Base(pane.CurrentPath),

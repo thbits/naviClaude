@@ -45,6 +45,10 @@ type Session struct {
 	// CWD is the working directory when the session was started.
 	CWD string
 
+	// PaneCWD is the tmux pane's own directory; CWD can differ when the agent was
+	// told to work elsewhere.
+	PaneCWD string
+
 	// GitBranch is the git branch active at session start, read from .jsonl.
 	GitBranch string
 

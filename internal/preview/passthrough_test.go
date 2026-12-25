@@ -61,6 +61,16 @@ func TestTranslateKey(t *testing.T) {
 		{"alt space", tea.KeyMsg{Type: tea.KeySpace, Alt: true}, "M-Space"},
 		{"alt up", tea.KeyMsg{Type: tea.KeyUp, Alt: true}, "M-Up"},
 
+		{"ctrl left", tea.KeyMsg{Type: tea.KeyCtrlLeft}, "C-Left"},
+		{"alt ctrl right", tea.KeyMsg{Type: tea.KeyCtrlRight, Alt: true}, "M-C-Right"},
+		{"shift up", tea.KeyMsg{Type: tea.KeyShiftUp}, "S-Up"},
+		{"ctrl shift end", tea.KeyMsg{Type: tea.KeyCtrlShiftEnd}, "C-S-End"},
+		{"ctrl pgdown", tea.KeyMsg{Type: tea.KeyCtrlPgDown}, "C-NPage"},
+		{"ctrl underscore", tea.KeyMsg{Type: tea.KeyCtrlUnderscore}, "C-_"},
+		{"ctrl backslash", tea.KeyMsg{Type: tea.KeyCtrlBackslash}, `C-\`},
+		{"ctrl at", tea.KeyMsg{Type: tea.KeyCtrlAt}, "C-@"},
+		{"ctrl caret", tea.KeyMsg{Type: tea.KeyCtrlCaret}, "C-^"},
+
 		// Unknown keys still produce no output (nothing forwarded).
 		{"unhandled", tea.KeyMsg{Type: tea.KeyType(-9999)}, ""},
 	}

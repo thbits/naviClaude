@@ -162,7 +162,7 @@ func (h *Harness) LiveState(q harness.LiveQuery) (harness.LiveState, bool) {
 }
 
 // ExtensionPath is where Pi auto-loads naviClaude's extension from.
-func ExtensionPath() string { return filepath.Join(agentDir(), "extensions", "naviclaude.ts") }
+func ExtensionPath() string { return filepath.Join(AgentDir(), "extensions", "naviclaude.ts") }
 
 // renderExtension fills the binary path and live directory into the embedded source.
 func renderExtension(exe, liveDir string) (string, error) {
@@ -244,8 +244,8 @@ func (h *Harness) Uninstall() ([]string, error) {
 	removeLiveFiles(LiveDir())
 	// An agent directory install had to create would keep counting as an installed Pi.
 	hookfile.RemoveEmptyDir(filepath.Dir(path))
-	hookfile.RemoveEmptyDir(agentDir())
-	if parent := filepath.Dir(agentDir()); filepath.Base(parent) == ".pi" {
+	hookfile.RemoveEmptyDir(AgentDir())
+	if parent := filepath.Dir(AgentDir()); filepath.Base(parent) == ".pi" {
 		hookfile.RemoveEmptyDir(parent)
 	}
 	return []string{

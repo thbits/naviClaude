@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/styles"
 	"github.com/thbits/naviClaude/internal/ui"
@@ -194,5 +197,18 @@ func TestAppearanceChangeWaitsForOpenThemePicker(t *testing.T) {
 	send(t, m, appearanceMsg{dark: false})
 	if m.themeName != "catppuccin-latte" {
 		t.Errorf("theme = %q after the picker closed, want catppuccin-latte", m.themeName)
+	}
+}
+
+func TestSpinnerFollowsTheme(t *testing.T) {
+	orig := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(orig); styles.ApplyTheme(styles.Named("tokyo-night")) })
+	m := Model{spinner: spinner.New()}
+	m.setTheme("tokyo-night")
+	before := m.View()
+	m.setTheme("catppuccin-latte")
+	if m.View() == before {
+		t.Error("the spinner kept the startup theme's colour")
 	}
 }

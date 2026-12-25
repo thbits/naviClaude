@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -72,6 +73,7 @@ func liveEntries(active []*session.Session, reg *harness.Registry, exists func(p
 			ID:          s.ID,
 			Harness:     name,
 			CWD:         s.CWD,
+			PaneCWD:     s.PaneCWD,
 			Project:     s.ProjectName,
 			SessionFile: s.SessionFile,
 			TmuxSession: tmuxSession,
@@ -117,8 +119,9 @@ func planRestore(entries []session.LiveEntry, panes []tmux.PaneInfo, live []*ses
 
 		a := restoreAction{Entry: e, Command: cmd, Kind: restoreRecreate}
 		target := tmuxTarget(e)
+		paneCWD := cmp.Or(e.PaneCWD, e.CWD) // snapshots from older versions have no pane_cwd
 		if p, ok := byTarget[target]; ok && !claimed[target] && isShell(p.CurrentCommand) &&
-			filepath.Clean(p.CurrentPath) == filepath.Clean(e.CWD) {
+			filepath.Clean(p.CurrentPath) == filepath.Clean(paneCWD) {
 			a.Kind, a.Pane = restoreSamePane, target
 			claimed[target] = true
 		} else if tmuxSessions[e.TmuxSession] {

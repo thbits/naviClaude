@@ -45,9 +45,8 @@ func ParsePanes(raw string) ([]PaneInfo, error) {
 	return panes, nil
 }
 
-// parsePaneLine parses one list-panes line: target, command, pid, pane_id, attn,
-// title and path joined by FieldSep. The shorter forms without the title or without
-// pane_id and attn are still accepted.
+// parsePaneLine parses one list-panes line of FieldSep-joined fields; older, shorter
+// forms without the title, or without pane_id and attn, are accepted too.
 func parsePaneLine(line string) (PaneInfo, error) {
 	// Capping the split keeps a stray separator inside the path.
 	fields := strings.SplitN(line, FieldSep, 7)

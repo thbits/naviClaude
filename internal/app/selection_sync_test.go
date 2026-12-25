@@ -135,15 +135,21 @@ func TestRepoCountsLoadWithChangedFilesPanelClosed(t *testing.T) {
 	msg := loadChangedFilesCmd(m.harnessFor(m.sidebar.SelectedSession()), m.sidebar.SelectedSession())()
 	send(t, m, msg)
 
-	if cmd := m.maybeRefreshChangedFilesCmd(); cmd != nil {
+	check := m.maybeRefreshChangedFilesCmd()().(changedFilesMsg)
+	if !check.unchanged {
 		t.Error("an unchanged stamp must not re-diff")
 	}
+	send(t, m, check)
 	stamp = stamp.Add(time.Second)
-	if cmd := m.maybeRefreshChangedFilesCmd(); cmd == nil {
-		t.Error("an advanced stamp must refresh the repo-line counts with the panel closed")
+	cmd := m.maybeRefreshChangedFilesCmd()
+	if cmd == nil {
+		t.Fatal("an advanced stamp must refresh the repo-line counts with the panel closed")
 	}
-	if cmd := m.maybeRefreshChangedFilesCmd(); cmd != nil {
+	if again := m.maybeRefreshChangedFilesCmd(); again != nil {
 		t.Error("a reload still in flight for this stamp must not be launched again")
+	}
+	if got := cmd().(changedFilesMsg); got.unchanged || len(got.files) != 1 {
+		t.Errorf("reload = %+v, want the files loaded", got)
 	}
 }
 
@@ -342,3 +348,296 @@ func TestSessionTickSkipsWhileRefreshInFlight(t *testing.T) {
 }
 
 var errTestRefresh = errors.New("refresh failed")
+
+// pane is a live session on its own tmux pane, in clickModel's window.
+func pane(id, paneID, target string) *session.Session {
+	return &session.Session{ID: id, DisplayName: "n" + paneID, TmuxSession: "zzmouse", TmuxPaneID: paneID, TmuxTarget: target,
+		Status: session.StatusIdle, LastActivity: time.Now()}
+}
+
+// paneModel is clickModel listing exactly the given sessions, the first one selected and synced.
+func paneModel(t *testing.T, sessions ...*session.Session) *Model {
+	t.Helper()
+	m, _ := clickModel(t)
+	m.aliasStore = session.NewAliasStore(filepath.Join(t.TempDir(), "aliases.json"))
+	m.sidebar = ui.NewSidebar(30, 24)
+	m.sessions, m.activeSessions, m.allSessions = sessions, sessions, sessions
+	m.sidebar.SetSessions(sessions)
+	m.sidebar.SelectByTarget(sessions[0].TmuxTarget)
+	m.afterSelectionChange()
+	return m
+}
+
+func selectedPane(m *Model) string {
+	if s := m.sidebar.SelectedSession(); s != nil {
+		return s.TmuxPaneID
+	}
+	return ""
+}
+
+// Text typed after /exit must not land in whichever agent's row is next.
+func TestPassthroughEndsWithItsPane(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	m.setFocus(ModePassthrough)
+
+	renumbered := pane("a-settled", "%1", "zzmouse:0.7")
+	m.applySessionRefresh(sessionRefreshMsg{active: []*session.Session{renumbered, b}})
+	if m.mode != ModePassthrough || selectedPane(m) != "%1" {
+		t.Fatalf("mode %v on %q: a new id and target on the same pane must keep the focus", m.mode, selectedPane(m))
+	}
+	m.applySessionRefresh(sessionRefreshMsg{active: []*session.Session{b}})
+	if m.mode != ModeList || !strings.Contains(statusBarText(m), "session ended") {
+		t.Errorf("mode %v status %q, want the list and a session-ended message", m.mode, statusBarText(m))
+	}
+}
+
+func TestPassthroughSurvivesPlaceholderWithoutPaneID(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	send(t, m, newSessionMsg{tmuxTarget: "zzmouse:0.9", tmuxSession: "zzmouse", harness: "claude"})
+	m.applySessionRefresh(sessionRefreshMsg{active: []*session.Session{pane("a", "%1", "zzmouse:0.1"), pane("n", "%9", "zzmouse:0.9")}})
+	if m.mode != ModePassthrough || selectedPane(m) != "%9" {
+		t.Errorf("mode %v on %q, want passthrough on the detected pane", m.mode, selectedPane(m))
+	}
+}
+
+func statusBarText(m *Model) string { return ansi.Strip(m.statusbar.View()) }
+
+func TestKillSyncsPanesToTheNextRow(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	m.killSessionCmd(a)
+	if m.metricsSessionID != "b" || m.changedFilesSessionID != "b" || m.previewTarget != b.TmuxTarget {
+		t.Errorf("metrics %q files %q preview %q, want all on b", m.metricsSessionID, m.changedFilesSessionID, m.previewTarget)
+	}
+}
+
+func TestLastSessionEndingClearsPreview(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	m.preview.SetContent("OLD-CONTENT")
+	m.applySessionRefresh(sessionRefreshMsg{})
+	if strings.Contains(m.preview.View(), "OLD-CONTENT") {
+		t.Error("the ended session's output is still on screen")
+	}
+}
+
+// Windows renumber while an agent quits; the pane that moved to its address must stay listed.
+func TestKillingHidesThePaneNotItsAddress(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	m.killSessionCmd(a)
+	m.applySessionRefresh(sessionRefreshMsg{active: []*session.Session{pane("b", "%2", "zzmouse:0.1")}})
+	if selectedPane(m) != "%2" {
+		t.Error("b took over the killed pane's address and vanished with it")
+	}
+}
+
+func TestScanOlderThanKillIsDropped(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	m.refreshInFlight = true // the tick's scan started before the kill
+	m.killSessionCmd(a)
+	send(t, m, killDoneMsg{target: "%1"})
+	send(t, m, sessionRefreshMsg{active: []*session.Session{a, b}})
+	if len(m.sessions) != 1 {
+		t.Error("the killed row is back from the older scan")
+	}
+	if !m.refreshInFlight {
+		t.Error("the kill's own refresh is still running; the tick must not add one")
+	}
+	send(t, m, sessionRefreshMsg{active: []*session.Session{b}, gen: m.refreshGen})
+	if m.refreshInFlight || len(m.sessions) != 1 {
+		t.Errorf("in flight %v, %d sessions after the kill's refresh landed", m.refreshInFlight, len(m.sessions))
+	}
+}
+
+func TestScanErrorIsShownOnce(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	send(t, m, sessionRefreshMsg{err: errTestRefresh})
+	if !strings.Contains(statusBarText(m), "refresh failed") {
+		t.Fatalf("status = %q, want the scan error", statusBarText(m))
+	}
+	m.statusbar.ClearError()
+	send(t, m, sessionRefreshMsg{err: errTestRefresh})
+	if strings.Contains(statusBarText(m), "refresh failed") {
+		t.Error("a repeating scan error came back after it was dismissed")
+	}
+	send(t, m, sessionRefreshMsg{active: m.sessions})
+	send(t, m, sessionRefreshMsg{err: errTestRefresh})
+	if !strings.Contains(statusBarText(m), "refresh failed") {
+		t.Error("an error after a good scan is news")
+	}
+}
+
+func TestFirstScansApplyAliases(t *testing.T) {
+	a := pane("a", "%1", "zzmouse:0.1")
+	m := paneModel(t, a)
+	if err := m.aliasStore.Set("a", "my-alias"); err != nil {
+		t.Fatal(err)
+	}
+	m.registry = harness.NewRegistry(coreOnly{})
+	send(t, m, activeSessionsMsg{active: []*session.Session{pane("a", "%1", "zzmouse:0.1")}})
+	if got := m.activeSessions[0].DisplayName; got != "my-alias" {
+		t.Errorf("active scan: name = %q", got)
+	}
+	old := &session.Session{ID: "a", Harness: "core", Status: session.StatusClosed}
+	m.activeSessions = nil
+	_ = m.aliasStore.Set("core:a", "old-alias")
+	m.registry = harness.NewRegistry(historyAgentFake{fakeAgent: fakeAgent{name: "core"}})
+	send(t, m, historySessionsMsg{harness: "core", history: agentHistory{closed: []*session.Session{old}, all: []*session.Session{old}}})
+	if old.DisplayName != "old-alias" {
+		t.Errorf("history scan: name = %q", old.DisplayName)
+	}
+}
+
+func TestTickSkipsCaptureWhileOneRuns(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	send(t, m, tickPreviewMsg{})
+	if m.capturesInFlight != 1 {
+		t.Fatalf("captures in flight = %d, want 1", m.capturesInFlight)
+	}
+	send(t, m, tickPreviewMsg{})
+	if m.capturesInFlight != 1 {
+		t.Error("a second tick stacked a capture on the running one")
+	}
+	send(t, m, previewCaptureMsg{seq: m.captureSeq, target: "%1", sessionID: "a", content: "x"})
+	send(t, m, tickPreviewMsg{})
+	if m.capturesInFlight != 1 {
+		t.Errorf("captures in flight = %d after landing, want the next tick's", m.capturesInFlight)
+	}
+}
+
+func TestSlowCaptureDoesNotReplaceNewerOne(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	m.capturePreviewCmd()
+	m.capturePreviewCmd() // the eager one after a key
+	send(t, m, previewCaptureMsg{seq: 2, target: "%1", sessionID: "a", content: "NEWER"})
+	send(t, m, previewCaptureMsg{seq: 1, target: "%1", sessionID: "a", content: "OLDER"})
+	if v := m.preview.View(); !strings.Contains(v, "NEWER") || strings.Contains(v, "OLDER") {
+		t.Error("the older capture landed over the newer one")
+	}
+}
+
+// Before its first prompt a session has no transcript, so its stamp is zero.
+func TestChangedFilesLoadOnceTranscriptAppears(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	var stamp time.Time
+	m.registry = harness.NewRegistry(filesHarness{stamp: &stamp})
+	sel := m.sidebar.SelectedSession()
+	send(t, m, loadChangedFilesCmd(m.harnessFor(sel), sel)())
+	stamp = time.Unix(1000, 0)
+	cmd := m.maybeRefreshChangedFilesCmd()
+	if cmd == nil {
+		t.Fatal("a zero stamp was taken for a load still in flight")
+	}
+	if got := cmd().(changedFilesMsg); got.unchanged {
+		t.Error("the new transcript must be read")
+	}
+}
+
+type slowStamp struct{ filesHarness }
+
+func (slowStamp) ChangeStamp(*session.Session) time.Time { panic("stamp read on the UI goroutine") }
+
+func TestTickReadsStampOffTheUIGoroutine(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	m.changedFilesInFlight = false
+	m.changedFilesMtime = time.Unix(1, 0)
+	m.registry = harness.NewRegistry(slowStamp{})
+	if m.maybeRefreshChangedFilesCmd() == nil {
+		t.Error("want a command that checks the stamp")
+	}
+}
+
+func TestSessionWithoutIDDoesNotShowPreviousFiles(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	m.rightSidebar.SetFiles([]session.ChangedFile{{Path: "/w/a.go"}}, "/w")
+	m.sidebar.SelectByTarget(b.TmuxTarget)
+	m.afterSelectionChange()
+	if m.rightSidebar.Count() != 0 {
+		t.Error("the changed-files panel still lists the previous session's files")
+	}
+}
+
+type lateMetrics struct {
+	coreOnly
+	metrics *session.SessionMetrics
+}
+
+func (h *lateMetrics) LoadMetrics(*session.Session) (*session.SessionMetrics, error) {
+	return h.metrics, nil
+}
+
+func TestMetricsLoadOnceTranscriptAppears(t *testing.T) {
+	m := paneModel(t, pane("a", "%1", "zzmouse:0.1"))
+	h := &lateMetrics{}
+	m.registry = harness.NewRegistry(h)
+	send(t, m, metricsMsg{sessionID: "a"}) // nothing to read yet
+
+	if cmd := send(t, m, sidebarDetailMsg{sessionID: "a"}); cmd != nil {
+		t.Error("no transcript, no reload")
+	}
+	h.metrics = &session.SessionMetrics{ModelID: "claude-opus-5-5"}
+	cmd := send(t, m, sidebarDetailMsg{sessionID: "a", activity: &session.SessionActivity{}})
+	if cmd == nil {
+		t.Fatal("metrics stay empty until the session is reselected")
+	}
+	send(t, m, cmd())
+	if !strings.Contains(ansi.Strip(m.preview.View()), "Opus 5.5") {
+		t.Error("the loaded model is not in the header")
+	}
+	if cmd := send(t, m, sidebarDetailMsg{sessionID: "a", activity: &session.SessionActivity{}}); cmd != nil {
+		t.Error("loaded metrics must not be read again each tick")
+	}
+}
+
+func TestHeaderFollowsLiveModel(t *testing.T) {
+	m := paneModel(t, pane("a1", "%1", "zzmouse:0.1"))
+	metricsFor(t, m, "a1")
+	send(t, m, sidebarDetailMsg{sessionID: "a1", activity: &session.SessionActivity{Model: "claude-sonnet-4-5"}})
+	if v := ansi.Strip(m.preview.View()); !strings.Contains(v, "Sonnet 4.5") || strings.Contains(v, "Opus") {
+		t.Errorf("header does not follow /model:\n%s", v)
+	}
+}
+
+func TestRenameWithoutIDIsRefused(t *testing.T) {
+	m := paneModel(t, pane("", "%1", "zzmouse:0.1"))
+	next, _ := m.startRenameSession()
+	*m = next.(Model)
+	if m.mode != ModeList || !strings.Contains(statusBarText(m), "no id") {
+		t.Errorf("mode %v status %q, want an error instead of the input", m.mode, statusBarText(m))
+	}
+}
+
+func TestMenuDetailShowsCountsOfItsOwnSession(t *testing.T) {
+	a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+	m := paneModel(t, a, b)
+	next, _ := m.executeContextAction("detail", b)
+	*m = next.(Model)
+	send(t, m, detailDataMsg{sessionID: "b", messageCount: 4242})
+	send(t, m, detailDataMsg{sessionID: "a", messageCount: 1717})
+	if v := m.detail.View(); !strings.Contains(v, "4242") {
+		t.Errorf("popup for b lacks its message count:\n%s", v)
+	}
+}
+
+type escapedTalk struct{ coreOnly }
+
+func (escapedTalk) LoadConversation(*session.Session, int) ([]session.ConversationEntry, error) {
+	text := "hi \x1b]52;c;ZXZpbA==\x07there\x1b[2J\r\n\tif x {\r\n        \x1b[31mdeep\x1b[0m\b"
+	return []session.ConversationEntry{{Role: "user", Text: text}, {Role: "assistant", Text: text}}, nil
+}
+
+func TestClosedPreviewDropsEscapes(t *testing.T) {
+	got := closedPreview(escapedTalk{}, &session.Session{ID: "x"}).content
+	for _, bad := range []string{"\x1b]52", "\x1b[2J", "ZXZpbA", "\r", "\b", "\x07"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%q reaches the terminal", bad)
+		}
+	}
+	plain := ansi.Strip(got)
+	if strings.Count(plain, "hi there\n") != 2 || strings.Count(plain, "\n        if x {") != 2 || strings.Count(plain, "deep") != 2 {
+		t.Errorf("lines or indentation lost:\n%q", plain)
+	}
+}

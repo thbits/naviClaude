@@ -1,7 +1,11 @@
 package ui
 
 import (
+	"strings"
+	"unicode"
+
 	"github.com/charmbracelet/x/ansi"
+	"github.com/thbits/naviClaude/internal/session"
 )
 
 // ellipsis is the single-cell horizontal ellipsis used when truncating text.
@@ -31,7 +35,33 @@ func truncateDisplayLeft(s string, maxWidth int) string {
 	}
 	// Remove enough leading cells to leave room for the ellipsis + the tail:
 	// result width == 1 (ellipsis) + (w - n) == maxWidth.
-	return ansi.TruncateLeft(s, w-maxWidth+1, ellipsis)
+	for n := w - maxWidth + 1; ; n++ {
+		// A wide rune on the cut is kept whole, which can leave one column too many.
+		if out := ansi.TruncateLeft(s, n, ellipsis); n >= w || ansi.StringWidth(out) <= maxWidth {
+			return out
+		}
+	}
+}
+
+// padDisplay pads s with spaces to width display columns; fmt's %-*s counts runes.
+func padDisplay(s string, width int) string {
+	return s + strings.Repeat(" ", alignedLabelPad(s, width, 0))
+}
+
+// plainText strips what a terminal would obey from a name found on disk or in a
+// transcript, leaving text without any (repeated spaces included) as it is.
+func plainText(s string) string {
+	if !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) {
+		return s
+	}
+	return session.PlainLine(s)
+}
+
+// scrollTop returns the first of n rows to draw so the cursor's row is among the
+// rows shown, moving as little as possible from top.
+func scrollTop(top, cursor, rows, n int) int {
+	top = max(min(top, cursor), cursor-rows+1)
+	return max(min(top, n-rows), 0)
 }
 
 // labelColumnWidth returns the display width of the widest label, for sizing an

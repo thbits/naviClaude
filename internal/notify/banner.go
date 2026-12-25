@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 // Desktop banner modes (notifications.desktop).
@@ -275,10 +276,10 @@ func tmuxPassthrough(seq string) string {
 	return "\x1bPtmux;" + strings.ReplaceAll(seq, "\x1b", "\x1b\x1b") + "\x1b\\"
 }
 
-// clean drops control characters (ESC, BEL, newlines) that would end or break
+// clean drops control characters (ESC, BEL, newlines, C1 codes) that would end or break
 // an escape sequence or a notifier argument.
 func clean(s string) string {
-	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }), " ")
+	return strings.Join(strings.FieldsFunc(s, unicode.IsControl), " ")
 }
 
 // tnEscape guards text terminal-notifier would otherwise parse as an option.

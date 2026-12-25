@@ -6,6 +6,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/styles"
 )
 
@@ -101,12 +102,12 @@ func (m *StatusBarModel) SetSize(w int) {
 
 // SetError shows a transient error message in the status bar.
 func (m *StatusBarModel) SetError(msg string) {
-	m.errText, m.notice = msg, false
+	m.errText, m.notice = session.PlainLine(msg), false // a second line would grow the bar
 }
 
 // SetNotice shows a transient success message in the slot SetError uses.
 func (m *StatusBarModel) SetNotice(msg string) {
-	m.errText, m.notice = msg, true
+	m.errText, m.notice = session.PlainLine(msg), true
 }
 
 // ClearError removes the transient error message.
@@ -127,7 +128,7 @@ func (m StatusBarModel) Update(msg tea.Msg) (StatusBarModel, tea.Cmd) {
 // View renders the status bar.
 func (m StatusBarModel) View() string {
 	if m.errText != "" {
-		errStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("#f7768e")).Bold(true)
+		errStyle := lipgloss.NewStyle().Foreground(styles.ColorRed).Bold(true)
 		if m.notice {
 			errStyle = lipgloss.NewStyle().Foreground(styles.ColorGreen).Bold(true)
 		}

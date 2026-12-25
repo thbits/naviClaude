@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thbits/naviClaude/internal/hookfile"
 	"gopkg.in/yaml.v3"
 )
 
@@ -243,7 +245,7 @@ func Save(cfg Config, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(path, data, 0o644); err != nil {
+	if err := hookfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("config: write: %w", err)
 	}
 	return nil
@@ -265,14 +267,14 @@ func SaveSince(prev, cfg Config, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(path, data, 0o644); err != nil {
+	if err := hookfile.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("config: write: %w", err)
 	}
 	return nil
 }
 
-// Load reads a YAML config file and returns a Config. Missing fields retain
-// their default values. If the file does not exist, DefaultConfig is returned.
+// Load reads a YAML config file; missing fields and a missing file give the defaults.
+// A value of the wrong type is an error that comes with every field that did decode.
 func Load(path string) (Config, error) {
 	cfg := DefaultConfig()
 
@@ -291,13 +293,14 @@ func Load(path string) (Config, error) {
 		return cfg, err
 	}
 
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	err = yaml.Unmarshal(data, &cfg)
+	if typeErr := (*yaml.TypeError)(nil); err != nil && !errors.As(err, &typeErr) {
 		return DefaultConfig(), err
 	}
 
 	sanitizeConfig(&cfg)
 
-	return cfg, nil
+	return cfg, err
 }
 
 // sanitizeConfig replaces unset (zero), negative or invalid fields with their

@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/session"
 )
@@ -125,7 +127,7 @@ const openFilesTTL = 15 * time.Second
 // openThreads lists the user threads whose rollout pid holds open. Only an embedded TUI
 // (no daemon) writes rollouts itself, so the daemon case is answered without running lsof.
 func (h *Harness) openThreads(pid int, args string) []string {
-	if pid <= 0 || (!embeddedArgs(args) && h.daemonAlive()) {
+	if pid <= 0 || (!h.embedded(pid, args) && h.daemonAlive()) {
 		return nil
 	}
 	return h.filesOf(pid).ids
@@ -164,12 +166,64 @@ func (h *Harness) filesOf(pid int) openFiles {
 	return files
 }
 
-// embeddedArgs reports whether a command line makes the TUI run turns itself.
+// embeddedFlags are the options that make the TUI run turns itself.
+var embeddedFlags = map[string]bool{
+	"--no-daemon": true, "--profile": true, "-p": true, "--strict-config": true,
+	"--dangerously-bypass-hook-trust": true, "-c": true, "--config": true,
+}
+
+// embedded reports whether pid's options make the TUI run turns itself. Only its argv can
+// tell an option after the prompt from a word in it; args is what ps shows.
+func (h *Harness) embedded(pid int, args string) bool {
+	if argv := h.env.argv(pid); len(argv) > 0 {
+		return embeddedWords(argv, 0, true)
+	}
+	return embeddedArgs(args)
+}
+
+// embeddedArgs is embedded for a command line split at spaces, which it reads up to the prompt.
 func embeddedArgs(args string) bool {
-	for _, f := range strings.Fields(args) {
-		switch f {
-		case "--no-daemon", "--profile", "-p", "--strict-config", "--dangerously-bypass-hook-trust", "-c", "--config":
+	words := strings.Fields(args)
+	start := 0
+	if len(words) > 0 && strings.HasPrefix(words[0], "/") { // ps leaves a path with spaces unquoted
+		start = max(slices.IndexFunc(words, func(w string) bool { return filepath.Base(w) == Name }), 0)
+	}
+	return embeddedWords(words, start, false)
+}
+
+// embeddedWords looks for an embeddedFlags option after words[start]; exact says each word is
+// one argument, so the prompt cannot be mistaken for options.
+func embeddedWords(words []string, start int, exact bool) bool {
+	subcommand, names := false, 0 // names: words that may still come before the prompt
+	for i := start + 1; i < len(words); i++ {
+		word := words[i]
+		if word == "--" {
+			return false
+		}
+		if !strings.HasPrefix(word, "-") {
+			switch {
+			case !subcommand && (word == "resume" || word == "fork"):
+				subcommand, names = true, 1 // a session, then the prompt
+			case names > 0:
+				names--
+			case exact:
+			default:
+				return false // the prompt
+			}
+			continue
+		}
+		if word == "--last" {
+			names = 0
+		}
+		flag, _, _ := strings.Cut(word, "=")
+		if !strings.HasPrefix(word, "--") && len(word) > 2 {
+			flag = word[:2] // a short option with its value attached
+		}
+		if embeddedFlags[flag] {
 			return true
+		}
+		if valueFlags[word] {
+			i++
 		}
 	}
 	return false
@@ -350,19 +404,30 @@ var waitingMarkers = []string{
 // classifyTail is how many trailing screen lines hold the dialog or the status line.
 const classifyTail = 30
 
+// screenTailBytes bounds how much of a capture, scrollback included, is cleaned for them.
+const screenTailBytes = 64 << 10
+
+// workingMarker ends the status line of a running turn, which also counts the seconds.
+const workingMarker = "esc to interrupt"
+
+// screenTail returns the last lines of a captured pane without its colors, which can split a phrase.
+func screenTail(content string) []string {
+	if len(content) > screenTailBytes {
+		content = content[len(content)-screenTailBytes:]
+	}
+	lines := strings.Split(strings.TrimRight(ansi.Strip(content), "\n "), "\n")
+	return lines[max(len(lines)-classifyTail, 0):]
+}
+
 // ClassifyPane reads a dialog or the working line from the bottom of the screen.
 func (h *Harness) ClassifyPane(content string) session.PaneSignal {
-	lines := strings.Split(strings.TrimRight(content, "\n "), "\n")
-	if len(lines) > classifyTail {
-		lines = lines[len(lines)-classifyTail:]
-	}
-	tail := strings.Join(lines, "\n")
+	tail := strings.Join(screenTail(content), "\n")
 	for _, m := range waitingMarkers {
 		if strings.Contains(tail, m) {
 			return session.SignalWaiting
 		}
 	}
-	if strings.Contains(tail, "esc to interrupt") {
+	if strings.Contains(tail, workingMarker) {
 		return session.SignalWorking
 	}
 	return session.SignalNone

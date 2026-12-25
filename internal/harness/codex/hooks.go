@@ -114,7 +114,8 @@ func (h *Harness) LiveState(q harness.LiveQuery) (harness.LiveState, bool) {
 		}
 		return state, true
 	}
-	switch h.ClassifyPane(h.env.capture(q.PaneID)) {
+	screen := h.env.capture(q.PaneID)
+	switch h.ClassifyPane(screen) {
 	case session.SignalWaiting:
 		state.Status, state.WaitingFor = harness.StatusWaiting, waitingReason
 		// Under a Ready title the only dialog is the plan's.
@@ -242,9 +243,8 @@ func classifyHook(p hookPayload) harness.EventKind {
 	return harness.EventIgnore
 }
 
-// lastToStop reports whether no other subagent runs or completed after the one that is
-// stopping, whose own rollout may not say so yet. Of several that finish before their hooks
-// get to look, only the last one reports.
+// lastToStop reports whether no other subagent runs or completed after the one that is stopping:
+// of several that finish before their hooks get to look, only the last one reports.
 func (h *Harness) lastToStop(parent snapshot, stopping string, run runner) bool {
 	ended, _ := h.completedAt(stopping)
 	others := parent.subagents[:0:0]

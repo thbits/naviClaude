@@ -8,6 +8,7 @@ import (
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/harness/claude"
 	"github.com/thbits/naviClaude/internal/session"
+	"github.com/thbits/naviClaude/internal/tmux"
 	"github.com/thbits/naviClaude/internal/ui"
 )
 
@@ -174,3 +175,35 @@ func TestClosedPreviewDropsStaleSession(t *testing.T) {
 }
 
 func ptr(m Model) *Model { return &m }
+
+// Ending the search folds the match's group again, so its row must be reopened.
+func TestSearchEnterAndJumpReachCollapsedGroup(t *testing.T) {
+	for _, k := range []tea.KeyType{tea.KeyEnter, tea.KeyCtrlF} {
+		calls := stubTmux(t)
+		a, b := pane("a", "%1", "zzmouse:0.1"), pane("b", "%2", "zzmouse:0.2")
+		b.TmuxSession, b.ProjectName = "other", "hidden"
+		m := paneModel(t, a, b)
+		m.tmuxClient = tmux.New()
+		m.sidebar.SelectByID("b")
+		m.sidebar.MoveCursor(-1)
+		m.sidebar.ToggleGroupAtCursor()
+		m.sidebar.SelectByID("a")
+		if listedHas(m, "b") {
+			t.Fatal("precondition: b's group is folded")
+		}
+		key(m, runeKey("/"))
+		for _, r := range "hidden" {
+			key(m, runeKey(string(r)))
+		}
+		if selectedID(m) != "b" {
+			t.Fatalf("precondition: search is on %q", selectedID(m))
+		}
+		key(m, tea.KeyMsg{Type: k})
+		if k == tea.KeyEnter && (selectedID(m) != "b" || m.mode != ModePassthrough) {
+			t.Errorf("Enter: %q in %v, want b focused", selectedID(m), m.mode)
+		}
+		if k == tea.KeyCtrlF && !strings.Contains(calls(), "switch-client -t %2\n") {
+			t.Errorf("Ctrl+F jumped elsewhere:\n%s", calls())
+		}
+	}
+}

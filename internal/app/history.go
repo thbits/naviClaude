@@ -44,12 +44,19 @@ func (m *Model) recordFocus(s *session.Session) {
 
 // listedSession returns the listed session e names, or nil once it is gone.
 func (m *Model) listedSession(e focusEntry) *session.Session {
+	var found *session.Session
 	for _, s := range m.sessions {
-		if e.matches(s) {
-			return s
+		if !e.matches(s) {
+			continue
+		}
+		if s.TmuxPaneID == e.pane {
+			return s // two panes can share a key
+		}
+		if found == nil {
+			found = s
 		}
 	}
-	return nil
+	return found
 }
 
 // stepFocusHistory jumps to the previous (dir < 0) or next focused session,
