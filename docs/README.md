@@ -9,5 +9,3 @@ Reference pages for [naviClaude](../README.md).
 - [Configuration](configuration.md): config file, every option, themes, following the OS appearance
 - [Notifications](notifications.md): hooks, sounds, window markers, desktop banners
 - [Scripting](scripting.md): `list`, `wait`, `send` and the Claude Code skill
-
-[superpowers/](superpowers/) (`docs/superpowers/`) holds internal design notes.
