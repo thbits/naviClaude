@@ -46,6 +46,7 @@ type DirPickerModel struct {
 	query       string    // query behind filtered, to skip no-op refilters
 	matcher     *fzfMatcher
 	cursor      int
+	picked      bool // the user placed the cursor, so late results must not move it
 	visible     bool
 	width       int
 	height      int
@@ -156,12 +157,14 @@ func (m *DirPickerModel) Selected() string {
 
 // MoveUp / MoveDown move the cursor within the filtered list.
 func (m *DirPickerModel) MoveUp() {
+	m.picked = true
 	if m.cursor > 0 {
 		m.cursor--
 	}
 }
 
 func (m *DirPickerModel) MoveDown() {
+	m.picked = true
 	if m.cursor < len(m.filtered)-1 {
 		m.cursor++
 	}
@@ -196,7 +199,7 @@ func (m *DirPickerModel) setPendingBase(base string) tea.Cmd {
 	m.subdirs, m.zoxideDirs, m.walkedDirs = nil, nil, nil
 	m.walkingBase = true
 	m.filtered = nil
-	m.cursor = 0
+	m.cursor, m.picked = 0, false
 	m.rebuild()
 	return tea.Batch(m.loadCandidatesCmd(m.base), m.walkCmd(m.base))
 }
@@ -290,11 +293,11 @@ func (m *DirPickerModel) applyHomeWalk(msg dirHomeWalkMsg) {
 	m.rebuild()
 }
 
-// rebuild regenerates the candidate pool from every source loaded so far. With
-// no query the highlighted path is kept; with one the cursor goes to the best match.
+// rebuild regenerates the candidate pool from every source loaded so far. The
+// highlighted path is kept, unless a query is typed and the user has not moved off its best match.
 func (m *DirPickerModel) rebuild() {
 	prev := ""
-	if m.input.Value() == "" {
+	if m.input.Value() == "" || m.picked {
 		prev = m.Selected()
 	} else {
 		m.cursor = 0
@@ -358,7 +361,7 @@ func (m DirPickerModel) Update(msg tea.Msg) (DirPickerModel, tea.Cmd) {
 	m.input, cmd = m.input.Update(msg)
 	// Cursor blinks also land here; only a changed query is worth a refilter.
 	if m.input.Value() != m.query {
-		m.cursor = 0
+		m.cursor, m.picked = 0, false
 		m.refilter()
 	}
 	return m, cmd
@@ -695,6 +698,7 @@ func (m DirPickerModel) Cursor() int { return m.cursor }
 func (m *DirPickerModel) SetCursor(i int) {
 	if i >= 0 && i < len(m.filtered) {
 		m.cursor = i
+		m.picked = true
 	}
 }
 
