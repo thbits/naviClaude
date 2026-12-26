@@ -587,8 +587,11 @@ func parsePreviewRead(out string) previewRead {
 }
 
 // FitPreviewWindow restores prev (if set) to prevW x prevH and fits target to
-// w x h, returning target's size before the fit; both windows share one read.
-func (c *Client) FitPreviewWindow(target string, w, h int, prev string, prevW, prevH int) (int, int, error) {
+// w x h, returning target's size before the fit and its window id (@N); both
+// windows share one read. Callers should remember the window by that id: a
+// session:index target points at another window once tmux renumbers windows
+// (renumber-windows, a move or a kill), and the restore would miss.
+func (c *Client) FitPreviewWindow(target string, w, h int, prev string, prevW, prevH int) (int, int, string, error) {
 	if prev == target {
 		// The read must see the restored window, so this rare case stays sequential.
 		c.RestoreWindowSize(prev, prevW, prevH)
@@ -607,7 +610,7 @@ func (c *Client) FitPreviewWindow(target string, w, h int, prev string, prevW, p
 		runChain(restoreArgs(prev, prevW, prevH, r.prevPre))
 	}
 	runChain(chain(saveArgs(target, r.opts), resizeArgs(target, w, h)))
-	return r.w, r.h, r.sizeErr
+	return r.w, r.h, r.winID, r.sizeErr
 }
 
 // WindowTarget extracts the "session:window" portion from a pane target

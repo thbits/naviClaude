@@ -211,7 +211,7 @@ type Model struct {
 	pendingResumeSession *session.Session   // closed session awaiting a resume-target choice
 	pendingResumeJump    bool               // when true, jump to the resumed pane (f) instead of focusing it in passthrough (Enter)
 	previewTarget        string             // tmux target currently shown in the preview panel
-	resizedWinTarget     string             // window target we resized for preview
+	resizedWinTarget     string             // window we resized for preview, by window id (@N) when known
 	origWinW, origWinH   int                // size to restore the previewed window to when navigating away
 
 	// Metrics for currently selected session
@@ -2848,8 +2848,12 @@ func (m *Model) selectPreviewSession(s *session.Session) {
 			// Restoring the previous window and fitting this one share one tmux read;
 			// the original size is kept so it can be restored when navigating away.
 			paneW, paneH := m.previewPaneDimensions()
-			if w, h, err := m.tmuxClient.FitPreviewWindow(winTarget, paneW, paneH, prev, prevW, prevH); err == nil {
+			if w, h, id, err := m.tmuxClient.FitPreviewWindow(winTarget, paneW, paneH, prev, prevW, prevH); err == nil {
 				m.origWinW, m.origWinH = w, h
+				if id != "" {
+					// The id survives window renumbering; session:index does not.
+					winTarget = id
+				}
 			} else {
 				m.origWinW, m.origWinH = m.width, m.height
 			}
