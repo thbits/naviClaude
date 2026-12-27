@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestParseOptionLine(t *testing.T) {
@@ -39,7 +40,8 @@ func TestSaveArgs(t *testing.T) {
 	if got := saveArgs("s:1", windowOptions{preSize: "largest"}); got != nil {
 		t.Errorf("existing presize must be kept, got %q", got)
 	}
-	cases := map[string]string{"": "auto", "manual": "manual", "latest": "latest"}
+	// Only a resize pins "manual", so it is an old leftover, not a setting to put back.
+	cases := map[string]string{"": "auto", "manual": "auto", "latest": "latest"}
 	for size, pre := range cases {
 		got := saveArgs("s:1", windowOptions{size: size})
 		want := []string{"set-option", "-wq", "-t", "s:1", optPreSize, pre}
@@ -50,29 +52,33 @@ func TestSaveArgs(t *testing.T) {
 }
 
 func TestRestoreArgs(t *testing.T) {
+	unpin := []string{
+		"resize-window", "-A", "-t", "s:1", ";",
+		"set-option", "-wqu", "-t", "s:1", "window-size", ";",
+		"set-option", "-wqu", "-t", "s:1", optPreSize,
+	}
 	cases := []struct {
-		pre  string
+		o    windowOptions
 		want []string
 	}{
-		{"", []string{"resize-window", "-t", "s:1", "-x", "80", "-y", "24"}},
-		{"auto", []string{
-			"resize-window", "-A", "-t", "s:1", ";",
-			"set-option", "-wqu", "-t", "s:1", "window-size", ";",
-			"set-option", "-wqu", "-t", "s:1", optPreSize,
-		}},
-		{"largest", []string{
+		{windowOptions{}, nil}, // gone, or already restored by another naviClaude
+		{windowOptions{size: "largest"}, nil},
+		{windowOptions{size: "manual"}, unpin},
+		{windowOptions{size: "manual", preSize: "auto"}, unpin},
+		{windowOptions{size: "manual", preSize: "manual"}, unpin},
+		{windowOptions{size: "manual", preSize: "largest"}, []string{
 			"resize-window", "-t", "s:1", "-x", "80", "-y", "24", ";",
 			"set-option", "-wq", "-t", "s:1", "window-size", "largest", ";",
 			"set-option", "-wqu", "-t", "s:1", optPreSize,
 		}},
 	}
 	for _, c := range cases {
-		if got := restoreArgs("s:1", 80, 24, c.pre); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("restoreArgs(pre=%q) = %q, want %q", c.pre, got, c.want)
+		if got := restoreArgs("s:1", 80, 24, c.o); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("restoreArgs(%+v) = %q, want %q", c.o, got, c.want)
 		}
 	}
 	// resize-window pins window-size to manual, so the reset must follow it.
-	args := restoreArgs("s:1", 80, 24, "auto")
+	args := restoreArgs("s:1", 80, 24, windowOptions{preSize: "auto"})
 	if slices.Index(args, "resize-window") > slices.Index(args, "window-size") {
 		t.Errorf("window-size reset precedes resize-window: %q", args)
 	}
@@ -90,6 +96,7 @@ func TestPreviewReadArgs(t *testing.T) {
 	}
 	got = previewReadArgs("s:2", "s:1")
 	want = append(want, ";", "display-message", "-p", "-t", "s:1", readMarker+"#{window_id}", ";",
+		"show-options", "-wq", "-t", "s:1", "window-size", ";",
 		"show-options", "-wq", "-t", "s:1", optPreSize)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("previewReadArgs with prev = %q, want %q", got, want)
@@ -107,9 +114,9 @@ func TestParsePreviewRead(t *testing.T) {
 			"120 40\nwindow-size manual\n@naviclaude_presize largest\n",
 			previewRead{w: 120, h: 40, opts: windowOptions{size: "manual", preSize: "largest"}}},
 		// Both windows print the same option name; only the marker tells them apart.
-		{"prev presize after marker",
-			"90 30\nwindow-size latest\n" + readMarker + "\n@naviclaude_presize auto\n",
-			previewRead{w: 90, h: 30, opts: windowOptions{size: "latest"}, prevPre: "auto"}},
+		{"prev options after marker",
+			"90 30\nwindow-size latest\n" + readMarker + "\nwindow-size manual\n@naviclaude_presize auto\n",
+			previewRead{w: 90, h: 30, opts: windowOptions{size: "latest"}, prevOpts: windowOptions{size: "manual", preSize: "auto"}}},
 		{"prev gone or unset", "90 30\n" + readMarker + "\n", previewRead{w: 90, h: 30}},
 		{"window ids", "90 30 @3\n" + readMarker + "@3\n", previewRead{w: 90, h: 30, winID: "@3", prevWinID: "@3"}},
 		{"empty presize", "90 30\n@naviclaude_presize ''\n" + readMarker + "\n@naviclaude_presize ''\n",
@@ -181,5 +188,72 @@ func TestFitPreviewWindowSurvivesRenumber(t *testing.T) {
 	}
 	if got := state("s:0"); got != "80x24 [] []" {
 		t.Errorf("neighbour window = %q, want untouched 80x24", got)
+	}
+}
+
+// attachedSession starts session s (80x24) on a private server with window s:0
+// current and an attached 100x30 client, and waits for the client to size it.
+func attachedSession(t *testing.T) (func(args ...string) string, func(target string) string) {
+	t.Helper()
+	tm, _ := privateTmux(t)
+	tm("-f", "/dev/null", "new-session", "-d", "-s", "s", "-x", "80", "-y", "24")
+	tm("set-option", "-g", "status", "off")
+	tm("new-window", "-d", "-t", "s:1")
+	tm("new-session", "-d", "-s", "term", "-x", "100", "-y", "30", "env -u TMUX tmux attach -t s")
+	size := func(target string) string {
+		return tm("display-message", "-p", "-t", target, "#{window_width}x#{window_height}")
+	}
+	for deadline := time.Now().Add(5 * time.Second); size("s:0") != "100x30"; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("client never sized s:0, still %s", size("s:0"))
+		}
+	}
+	return tm, size
+}
+
+// A window an older naviClaude left pinned at preview size follows the terminal
+// again once it was previewed, also when that pin was recorded as its original.
+func TestLeftoverPinIsUndoneAfterPreview(t *testing.T) {
+	for _, pre := range []string{"", "manual"} {
+		tm, size := attachedSession(t)
+		tm("resize-window", "-t", "s:1", "-x", "60", "-y", "20")
+		if pre != "" {
+			tm("set-option", "-w", "-t", "s:1", optPreSize, pre)
+		}
+		c := &Client{}
+		w, h, id, _ := c.FitPreviewWindow("s:1", 70, 22, "", 0, 0)
+		c.RestoreWindowSize(id, w, h)
+		tm("select-window", "-t", "s:1")
+		if got := size("s:1"); got != "100x30" {
+			t.Errorf("presize %q: window = %s after leaving the preview, want the terminal's 100x30", pre, got)
+		}
+	}
+}
+
+// Two naviClaudes can preview one window; the second to leave finds it already
+// restored and must not pin it again.
+func TestSecondPreviewerDoesNotPinWindow(t *testing.T) {
+	tm, size := attachedSession(t)
+	a, b := &Client{}, &Client{}
+	aw, ah, id, _ := a.FitPreviewWindow("s:1", 70, 22, "", 0, 0)
+	bw, bh, _, _ := b.FitPreviewWindow("s:1", 60, 20, "", 0, 0)
+	a.RestoreWindowSize(id, aw, ah)
+	b.RestoreWindowSize(id, bw, bh)
+	tm("select-window", "-t", "s:1")
+	if got := size("s:1"); got != "100x30" {
+		t.Errorf("window = %s, want the terminal's 100x30", got)
+	}
+}
+
+func TestWindowViewed(t *testing.T) {
+	tm, _ := attachedSession(t)
+	pane := tm("display-message", "-p", "-t", "s:0", "#{pane_id}")
+	c := &Client{}
+	if !c.WindowViewed(pane) {
+		t.Error("the current window of an attached session is viewed")
+	}
+	tm("select-window", "-t", "s:1")
+	if c.WindowViewed(pane) {
+		t.Error("a window its client switched away from is not viewed")
 	}
 }

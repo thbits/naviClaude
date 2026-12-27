@@ -497,20 +497,26 @@ func saveArgs(target string, o windowOptions) []string {
 		return nil
 	}
 	pre := o.size
-	if pre == "" {
+	if pre == "" || pre == "manual" {
+		// Only a resize sets manual: a leftover pin that would keep the window small.
 		pre = "auto"
 	}
 	return []string{"set-option", "-wq", "-t", target, optPreSize, pre}
 }
 
-// restoreArgs undoes a preview resize given the recorded presize. resize-window
+// restoreArgs undoes a preview resize given the window's options. resize-window
 // pins window-size to manual, so it must run before window-size is reset.
-func restoreArgs(target string, w, h int, pre string) []string {
+func restoreArgs(target string, w, h int, o windowOptions) []string {
 	unsetPre := []string{"set-option", "-wqu", "-t", target, optPreSize}
+	pre := o.preSize
+	if pre == "" {
+		if o.size != "manual" {
+			return nil // gone, or already restored by another naviClaude
+		}
+		pre = "auto"
+	}
 	switch pre {
-	case "":
-		return resizeArgs(target, w, h)
-	case "auto":
+	case "auto", "manual": // manual: a leftover pin an older version recorded
 		return chain(
 			[]string{"resize-window", "-A", "-t", target},
 			[]string{"set-option", "-wqu", "-t", target, "window-size"},
@@ -535,13 +541,12 @@ func (c *Client) SaveWindowSize(target string) {
 // RestoreWindowSize undoes a preview resize: a window that followed its clients
 // follows them again; one with its own window-size gets w x h and that setting.
 func (c *Client) RestoreWindowSize(target string, w, h int) {
-	out, _ := exec.Command("tmux", "show-options", "-wq", "-t", target, optPreSize).Output()
-	o := parseWindowOptions(strings.Split(string(out), "\n"))
-	runChain(restoreArgs(target, w, h, o.preSize))
+	out, _ := exec.Command("tmux", showOptionsArgs(target)...).Output()
+	runChain(restoreArgs(target, w, h, parseWindowOptions(strings.Split(string(out), "\n"))))
 }
 
 // previewReadArgs reads target's size and options and, when prev is set, prev's
-// presize after a marker line, all in one tmux process.
+// options after a marker line, all in one tmux process.
 func previewReadArgs(target, prev string) []string {
 	args := chain(
 		[]string{"display-message", "-p", "-t", target, "#{window_width} #{window_height} #{window_id}"},
@@ -550,7 +555,7 @@ func previewReadArgs(target, prev string) []string {
 	if prev != "" {
 		args = chain(args,
 			[]string{"display-message", "-p", "-t", prev, readMarker + "#{window_id}"},
-			[]string{"show-options", "-wq", "-t", prev, optPreSize},
+			showOptionsArgs(prev),
 		)
 	}
 	return args
@@ -558,10 +563,10 @@ func previewReadArgs(target, prev string) []string {
 
 // previewRead is the parsed output of previewReadArgs.
 type previewRead struct {
-	w, h    int
-	sizeErr error
-	opts    windowOptions
-	prevPre string
+	w, h     int
+	sizeErr  error
+	opts     windowOptions
+	prevOpts windowOptions
 	// winID and prevWinID tell grouped or linked windows apart from distinct ones.
 	winID, prevWinID string
 }
@@ -582,7 +587,7 @@ func parsePreviewRead(out string) previewRead {
 		}
 	}
 	r.opts = parseWindowOptions(cur)
-	r.prevPre = parseWindowOptions(prev).preSize
+	r.prevOpts = parseWindowOptions(prev)
 	return r
 }
 
@@ -607,10 +612,17 @@ func (c *Client) FitPreviewWindow(target string, w, h int, prev string, prevW, p
 	}
 	// Separate processes: a vanished window's resize error would abort the rest of a chain.
 	if prev != "" {
-		runChain(restoreArgs(prev, prevW, prevH, r.prevPre))
+		runChain(restoreArgs(prev, prevW, prevH, r.prevOpts))
 	}
 	runChain(chain(saveArgs(target, r.opts), resizeArgs(target, w, h)))
 	return r.w, r.h, r.winID, r.sizeErr
+}
+
+// WindowViewed reports whether a client is showing pane's window; when tmux
+// can't tell, it counts as viewed.
+func (c *Client) WindowViewed(pane string) bool {
+	out, err := exec.Command("tmux", "display-message", "-p", "-t", pane, "#{window_active_clients}").Output()
+	return err != nil || strings.TrimSpace(string(out)) != "0"
 }
 
 // WindowTarget extracts the "session:window" portion from a pane target

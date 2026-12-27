@@ -96,7 +96,8 @@ func main() {
 	m := app.New(version).WithSelect(*selectTarget)
 	// All motion adds buttonless moves for hover highlighting; hover ignores moves
 	// that stay on the same row, so the flood costs a View and no re-render.
-	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseAllMotion()}
+	// Focus reports tell us at once when the user switches to another tmux window.
+	opts := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithReportFocus()}
 	// Keep wheel reports whole, or split ones get typed into the focused pane.
 	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
 		opts = append(opts, tea.WithInput(ttyin.New(os.Stdin)))

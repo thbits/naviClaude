@@ -213,6 +213,7 @@ type Model struct {
 	previewTarget        string             // tmux target currently shown in the preview panel
 	resizedWinTarget     string             // window we resized for preview, by window id (@N) when known
 	origWinW, origWinH   int                // size to restore the previewed window to when navigating away
+	away                 bool               // no client shows our window, so no window is held at preview size
 
 	// Metrics for currently selected session
 	currentMetrics   *session.SessionMetrics
@@ -525,6 +526,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizePreviewedPane()
 		return m, nil
 
+	case tea.FocusMsg, tea.BlurMsg:
+		return m, m.viewedCmd()
+
+	case viewedMsg:
+		m.setViewed(bool(msg))
+		return m, nil
+
 	// -- Tickers -------------------------------------------------------------
 	case tickPreviewMsg:
 		cmds = append(cmds, m.tickPreviewCmd())
@@ -541,6 +549,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickSessionMsg:
 		cmds = append(cmds, tickSession())
 		if cmd := m.pollSelectCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		// Focus reports need tmux's focus-events, which is off by default.
+		if cmd := m.viewedCmd(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 		// A refresh slower than the tick must not stack another one behind it.
@@ -2803,12 +2815,7 @@ func (m *Model) selectPreviewSession(s *session.Session) {
 	if target != m.previewTarget {
 		m.unreadHoldPane = ""
 
-		// Resize the new pane's window to the preview viewport size.
-		// Skip subprocesses (pane belongs to parent app) and naviClaude's own window.
-		winTarget := ""
-		if s != nil && s.TmuxTarget != "" && !s.Subprocess && tmux.WindowTarget(s.TmuxTarget) != m.currentTmuxWin {
-			winTarget = tmux.WindowTarget(s.TmuxTarget)
-		}
+		winTarget := m.fitTarget(s)
 		if winTarget == "" {
 			m.restorePreviewedPane()
 		}
@@ -2841,28 +2848,79 @@ func (m *Model) selectPreviewSession(s *session.Session) {
 		}
 
 		if winTarget != "" {
-			prev, prevW, prevH := "", 0, 0
-			if m.resizedWinTarget != "" && m.origWinW > 0 {
-				prev, prevW, prevH = m.resizedWinTarget, m.origWinW, m.origWinH
-			}
-			// Restoring the previous window and fitting this one share one tmux read;
-			// the original size is kept so it can be restored when navigating away.
-			paneW, paneH := m.previewPaneDimensions()
-			if w, h, id, err := m.tmuxClient.FitPreviewWindow(winTarget, paneW, paneH, prev, prevW, prevH); err == nil {
-				m.origWinW, m.origWinH = w, h
-				if id != "" {
-					// The id survives window renumbering; session:index does not.
-					winTarget = id
-				}
-			} else {
-				m.origWinW, m.origWinH = m.width, m.height
-			}
-			m.resizedWinTarget = winTarget
+			m.fitPreviewedPane(winTarget)
 		}
 	}
 
 	if s != nil {
 		m.preview.SetSession(s)
+	}
+}
+
+// fitTarget is the window to resize for previewing s, "" for none: subprocess panes
+// belong to a parent app, our own window stays, and nothing is held while away.
+func (m *Model) fitTarget(s *session.Session) string {
+	if m.away || s == nil || s.TmuxTarget == "" || s.Subprocess {
+		return ""
+	}
+	win := tmux.WindowTarget(s.TmuxTarget)
+	if win == m.currentTmuxWin {
+		return ""
+	}
+	return win
+}
+
+// fitPreviewedPane fits winTarget to the preview viewport, restoring the window
+// fitted before it.
+func (m *Model) fitPreviewedPane(winTarget string) {
+	prev, prevW, prevH := "", 0, 0
+	if m.resizedWinTarget != "" && m.origWinW > 0 {
+		prev, prevW, prevH = m.resizedWinTarget, m.origWinW, m.origWinH
+	}
+	// Restoring the previous window and fitting this one share one tmux read;
+	// the original size is kept so it can be restored when navigating away.
+	paneW, paneH := m.previewPaneDimensions()
+	if w, h, id, err := m.tmuxClient.FitPreviewWindow(winTarget, paneW, paneH, prev, prevW, prevH); err == nil {
+		m.origWinW, m.origWinH = w, h
+		if id != "" {
+			// The id survives window renumbering; session:index does not.
+			winTarget = id
+		}
+	} else {
+		m.origWinW, m.origWinH = m.width, m.height
+	}
+	m.resizedWinTarget = winTarget
+}
+
+// viewedMsg reports whether a tmux client is showing naviClaude's own window.
+type viewedMsg bool
+
+// viewedCmd checks for a switch to another tmux window; nil in a popup, which has
+// no window of its own to leave.
+func (m Model) viewedCmd() tea.Cmd {
+	pane, c := m.selfPane, m.tmuxClient
+	if pane == "" || c == nil {
+		return nil
+	}
+	return func() tea.Msg { return viewedMsg(c.WindowViewed(pane)) }
+}
+
+// setViewed gives the previewed window its size back while naviClaude is out of
+// sight, since the user may be looking at that window, and fits it again on return.
+func (m *Model) setViewed(viewed bool) {
+	if viewed == !m.away {
+		return
+	}
+	m.away = !viewed
+	if m.away {
+		m.restorePreviewedPane()
+		return
+	}
+	// A selection still settling is fitted by its own settle.
+	if s := m.sidebar.SelectedSession(); s != nil && s.TmuxTarget == m.previewTarget {
+		if win := m.fitTarget(s); win != "" {
+			m.fitPreviewedPane(win)
+		}
 	}
 }
 
