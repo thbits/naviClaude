@@ -44,6 +44,7 @@ Every key binding, mouse action and context menu item.
 | `F` | Open the changed-files sidebar and focus it |
 | `D` | Detail popup (any key closes) |
 | `s` | Statistics popup (`Tab` cycles All time / This week / Today, any other key closes) |
+| `U` | Account usage popup (`r` refreshes, `Enter` logs in a logged-out agent, `Esc` closes) |
 | `T` | Theme picker: `j` / `k` preview themes live, `Enter` saves the theme to the config, `Esc` restores the previous one |
 | `?` | Help overlay (any key closes) |
 | `Esc` | Clear the preview search if one is on, else the status filter |
@@ -115,6 +116,7 @@ The detail popup moved from `d` to `D` when `d` became the done filter. A config
 | Right-click the preview | Paste the clipboard's text into the live session (bracketed, as tmux pastes) and focus it |
 | Drag the session list's right border | Resize the session list; the width is saved to `sidebar_width` on release |
 | Click a hint in the bottom bar | Run that key |
+| Click the usage in the title bar | Open the account usage popup |
 | Click a menu item | Run it |
 | Click a picker row | Select it (click the selected row again to confirm) |
 | Click a filter tab in the statistics popup | Switch to that filter |

@@ -3,10 +3,13 @@
 package harness
 
 import (
+	"context"
+	"os/exec"
 	"time"
 
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/stats"
+	"github.com/thbits/naviClaude/internal/usage"
 )
 
 // Info holds static facts about a harness used by generic code and the UI.
@@ -88,6 +91,20 @@ type ChangedFilesProvider interface {
 type StatsProvider interface {
 	ComputeStats(activeCount int, filter string) (*stats.Stats, error)
 }
+
+// UsageProvider reports how much of the account's plan is used.
+type UsageProvider interface {
+	// ReadUsage returns what the agent last saved, without starting anything.
+	ReadUsage() usage.Report
+	// RefreshUsage has the agent's own CLI fetch it again; it can take many seconds. A report
+	// that comes with an error has no numbers, but its Login counts when it is known.
+	RefreshUsage(ctx context.Context) (usage.Report, error)
+	// LoginCommand is the interactive command that logs the agent in.
+	LoginCommand() *exec.Cmd
+}
+
+// AsUsage returns h as a UsageProvider when it reports account usage.
+func AsUsage(h Harness) (UsageProvider, bool) { p, ok := h.(UsageProvider); return p, ok }
 
 // AsState returns h as a StateProvider when it reports live state.
 func AsState(h Harness) (StateProvider, bool) { p, ok := h.(StateProvider); return p, ok }

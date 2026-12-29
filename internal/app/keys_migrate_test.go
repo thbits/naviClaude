@@ -104,6 +104,7 @@ func TestNewDefaultKeysAreFree(t *testing.T) {
 	for name, key := range map[string]string{
 		"next_attention": km.NextAttention, "filter_waiting": km.FilterWaiting, "filter_done": km.FilterDone,
 		"filter_working": km.FilterWorking, "filter_idle": km.FilterIdle, "preview_search": km.PreviewSearch, "detail": km.Detail,
+		"usage": km.Usage,
 	} {
 		if what, taken := fixed[key]; taken {
 			t.Errorf("%s default %q is the fixed %s key", name, key, what)

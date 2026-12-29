@@ -106,6 +106,10 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if msg.Button == tea.MouseButtonLeft && m.onTitleUsage(msg) {
+		return m.clickUsage()
+	}
+
 	sidebarWidth := m.sidebarWidth()
 	rightWidth := m.rightSidebarWidth()
 	rightPaneLeft := m.width - rightWidth // left edge of the changed-files region
@@ -498,7 +502,7 @@ func (m Model) overlayHintKey(msg tea.MouseMsg) (tea.KeyMsg, bool) {
 		return tea.KeyMsg{}, false
 	}
 	switch m.mode {
-	case ModeContextMenu, ModeThemePicker, ModeDetail, ModeStats:
+	case ModeContextMenu, ModeThemePicker, ModeDetail, ModeStats, ModeUsage:
 		return m.statusHintKey(msg.X)
 	}
 	return tea.KeyMsg{}, false
@@ -521,6 +525,7 @@ func (m Model) overlayOpen() bool {
 		m.resumePicker.IsVisible() ||
 		m.dirPicker.IsVisible() ||
 		m.themePicker.IsVisible() ||
+		m.usagePopup.IsVisible() ||
 		m.statsModel.IsVisible()
 }
 
@@ -560,6 +565,8 @@ func (m Model) handleOverlayMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.dirPickerMouse(msg)
 	case m.themePicker.IsVisible():
 		return m.themePickerMouse(msg)
+	case m.usagePopup.IsVisible():
+		return m.usageMouse(msg)
 	case m.statsModel.IsVisible():
 		return m.statsMouse(msg)
 	}

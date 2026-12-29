@@ -16,6 +16,7 @@ func TestDefaultStatusKeysAndAutoTheme(t *testing.T) {
 		"filter_working": {cfg.Keys.FilterWorking, "a"},
 		"filter_idle":    {cfg.Keys.FilterIdle, "i"},
 		"preview_search": {cfg.Keys.PreviewSearch, "S"},
+		"usage":          {cfg.Keys.Usage, "U"},
 		"theme_light":    {cfg.ThemeLight, "catppuccin-latte"},
 		"theme_dark":     {cfg.ThemeDark, ""},
 	} {

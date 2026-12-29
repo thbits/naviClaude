@@ -17,6 +17,7 @@ Codex CLI and Pi sessions are found, listed and driven like Claude Code's.
 | Status from | its status file | its terminal title, then the screen | the naviClaude extension's live file, else the screen |
 | `hooks install` adds | hooks in `~/.claude/settings.json` | hooks in `$CODEX_HOME/hooks.json` and `session-id` in `[tui] terminal_title` | the extension `<agent dir>/extensions/naviclaude.ts` |
 | Background work | agents, shells, monitors, workflows | subagents (by agent path), background terminals | runs of a `subagent` tool, when one is installed |
+| Account usage | Claude Code's saved usage, refreshed with `claude -p "/usage"` | the limits in its session files, refreshed through `codex app-server` | none reported |
 | Resume / fork | `claude --resume <id>` | `codex resume <id>` / `codex fork <id>` | `pi --session <file>` / `pi --fork <file>` |
 | New session | `claude_command` | `harnesses.codex.command` | `harnesses.pi.command` |
 

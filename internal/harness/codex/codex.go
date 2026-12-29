@@ -13,6 +13,7 @@ import (
 
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/session"
+	"github.com/thbits/naviClaude/internal/usage"
 )
 
 // Name is the harness key stamped on Codex sessions.
@@ -50,6 +51,9 @@ type Harness struct {
 
 	subcommands map[procKey]string // what a process whose command line is ambiguous really runs
 
+	limits    map[string]limitsEntry // rollout path -> rate limits last read from it
+	usagePath string                 // file that keeps the last app server answer, "" for none
+
 	catalogAt    time.Time // when catalogFiles was listed
 	catalogFiles []rolloutFile
 
@@ -81,12 +85,13 @@ func New(o Options) *Harness {
 	if len(o.ProcessNames) == 0 {
 		o.ProcessNames = DefaultProcessNames
 	}
-	statsPath := ""
+	statsPath, usagePath := "", ""
 	if o.Home == "" { // only the user's own Codex home is worth keeping
-		statsPath = defaultStatsPath()
+		statsPath, usagePath = defaultStatsPath(), usage.CachePath("codex-usage.json")
 	}
 	return &Harness{
 		statsPath:    statsPath,
+		usagePath:    usagePath,
 		command:      o.Command,
 		processNames: o.ProcessNames,
 		homeDir:      o.Home,

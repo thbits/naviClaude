@@ -181,6 +181,7 @@ type Model struct {
 	renameInput  ui.NameInputModel
 	dirPicker    ui.DirPickerModel
 	resumePicker ui.SessionPickerModel
+	usagePopup   ui.UsageModel
 
 	// Backend services
 	tmuxClient    *tmux.Client
@@ -240,6 +241,14 @@ type Model struct {
 	changedFilesSessionID string    // session ID the loaded changed files belong to
 	changedFilesMtime     time.Time // transcript mtime at last load, gates live refresh
 	changedFilesInFlight  bool      // a load or stamp check for changedFilesSessionID is running
+
+	// Account usage (see handle_usage.go)
+	usageAgents  []usageAgent
+	usageReading bool                         // a read of the agents' files is running
+	usageReadAt  time.Time                    // when the last one started
+	usageClaim   func(string, time.Time) bool // test override; nil means usage.Claim
+	usageShown   []ui.UsageAgent              // what the title bar shows, as of usageShownAt
+	usageShownAt time.Time
 
 	background backgroundMsg // session ID -> running subagents and shells
 
@@ -346,6 +355,8 @@ func New(version string) Model {
 		renameInput:  ui.NewRenameInput(),
 		dirPicker:    ui.NewDirPicker(),
 		resumePicker: ui.NewSessionPicker(),
+		usagePopup:   ui.NewUsage(),
+		usageAgents:  newUsageAgents(registry),
 
 		// Backend
 		tmuxClient:    tc,
@@ -571,7 +582,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.appearanceCmd(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		if cmd := m.usageTickCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		return m, tea.Batch(cmds...)
+
+	case usageReadMsg:
+		cmd := m.onUsageRead(msg)
+		return m, cmd
+
+	case usageRefreshedMsg:
+		cmd := m.onUsageRefreshed(msg)
+		return m, cmd
+
+	case usageLoginMsg:
+		cmd := m.onUsageLogin(msg)
+		return m, cmd
 
 	case appearanceMsg:
 		m.appearanceInFlight = false
@@ -1142,6 +1168,10 @@ func (m Model) View() string {
 		screen = ui.PlaceOverlay(screen, m.statsModel.View())
 	}
 
+	if m.usagePopup.IsVisible() {
+		screen = ui.PlaceOverlay(screen, m.usagePopup.View())
+	}
+
 	if m.themePicker.IsVisible() {
 		screen = ui.PlaceOverlay(screen, m.themePicker.View())
 	}
@@ -1216,6 +1246,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleDetailKey(msg)
 	case ModeStats:
 		return m.handleStatsKey(msg)
+	case ModeUsage:
+		return m.handleUsageKey(msg)
 	case ModeThemePicker:
 		return m.handleThemePickerKey(msg)
 	case ModeNameInput:
@@ -1386,6 +1418,10 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = ModeStats
 		m.statusbar.SetMode(ModeStats.String())
 		return m, m.computeStatsCmd()
+
+	case m.keys.Usage:
+		cmd := m.openUsage()
+		return m, cmd
 
 	case m.keys.ToggleChanged:
 		// Opens the panel if closed, or re-focuses it if already open.
@@ -3081,6 +3117,7 @@ func (m *Model) resizeComponents() {
 	m.help.SetSize(m.width, m.height)
 	m.detail.SetSize(m.width, m.height)
 	m.statsModel.SetSize(m.width, m.height)
+	m.usagePopup.SetSize(m.width, m.height)
 	m.themePicker.SetSize(m.width, m.height)
 	m.dirPicker.SetSize(m.width, m.height)
 	m.resumePicker.SetSize(m.width, m.height)
@@ -3119,6 +3156,13 @@ func (m Model) previewPaneDimensions() (int, int) {
 // renderTitleBar draws the one-row title: app name and per-status session
 // counts on the left, the current tmux session on the right.
 func (m Model) renderTitleBar() string {
+	bar, _, _ := m.layoutTitleBar()
+	// No underline: the pane headers right below already separate the title.
+	return styles.TitleBar.BorderBottom(false).Width(m.width).Render(bar)
+}
+
+// layoutTitleBar is the title bar's text and the columns [from, to) its account usage takes.
+func (m Model) layoutTitleBar() (bar string, from, to int) {
 	name := styles.TitleBarName.Render(" naviClaude")
 	// Search lists every match, so the filter (and its tag) waits until it ends.
 	if f := m.sidebar.StatusFilter(); f != ui.FilterNone && !m.search.IsActive() {
@@ -3131,20 +3175,35 @@ func (m Model) renderTitleBar() string {
 	}
 	right := styles.TitleBarDim.Render(tmuxSess + " ")
 
-	const summaryGap = "  "
+	const summaryGap, usageGap = "  ", 4
 	leftLine := name
 	budget := m.width - lipgloss.Width(name) - len(summaryGap) - lipgloss.Width(right) - 1
-	if summary := renderStatusSummary(countStatuses(m.sessions, m.background), budget); summary != "" {
+	counts := countStatuses(m.sessions, m.background)
+	summary := renderStatusSummary(counts, budget)
+	// The usage takes the room the session counts leave, at worst after they drop their labels.
+	account := m.titleUsage(budget - lipgloss.Width(summary) - 2*usageGap)
+	if account == "" && summary != "" {
+		bare := renderStatusSummary(counts, lipgloss.Width(summary)-1)
+		if account = m.titleUsage(budget - lipgloss.Width(bare) - 2*usageGap); account != "" && bare != "" {
+			summary = bare
+		} else {
+			account = ""
+		}
+	}
+	if summary != "" {
 		leftLine += summaryGap + summary
+	}
+	if account != "" {
+		to = m.width - lipgloss.Width(right) - usageGap
+		from = to - lipgloss.Width(account)
+		right = account + strings.Repeat(" ", usageGap) + right
 	}
 
 	gap := m.width - lipgloss.Width(leftLine) - lipgloss.Width(right)
 	if gap < 1 {
 		gap = 1
 	}
-	bar := ansi.Truncate(leftLine+strings.Repeat(" ", gap)+right, m.width, "")
-	// No underline: the pane headers right below already separate the title.
-	return styles.TitleBar.BorderBottom(false).Width(m.width).Render(bar)
+	return ansi.Truncate(leftLine+strings.Repeat(" ", gap)+right, m.width, ""), from, to
 }
 
 func (m Model) sidebarWidth() int {
@@ -3406,6 +3465,8 @@ func (m *Model) dismissInputs() {
 		cancel(m.handleDetailKey)
 	case ModeStats:
 		cancel(m.handleStatsKey)
+	case ModeUsage:
+		cancel(m.handleUsageKey)
 	case ModeThemePicker:
 		cancel(m.handleThemePickerKey)
 	case ModeNameInput:

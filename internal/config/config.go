@@ -82,6 +82,8 @@ type Config struct {
 	LineNumbers         string        `yaml:"line_numbers"`           // session numbers: "off" (default), "absolute" or "relative" (sessions from the cursor)
 	NumbersAutoHide     string        `yaml:"line_numbers_auto_hide"` // "off" (default): # toggles and saves; "move" / "jump": # shows numbers until the next move / counted jump, unsaved
 	CheckForUpdates     bool          `yaml:"check_for_updates"`      // check GitHub for a newer release on startup (default true)
+	UsageLine           bool          `yaml:"usage_line"`             // show each account's plan usage in the title bar (default true)
+	UsageExtra          bool          `yaml:"usage_extra"`            // include paid extra usage there (default true)
 	Editor              string        `yaml:"editor"`                 // editor for opening changed files; empty falls back to $EDITOR, then vi
 	FocusLastSession    bool          `yaml:"focus_last_session"`     // re-select the last focused session on startup (default true)
 	RememberGroupState  bool          `yaml:"remember_group_state"`   // restore manually-toggled group open/closed state on startup (default true)
@@ -159,6 +161,7 @@ type KeyBindings struct {
 	FilterWorking  string `yaml:"filter_working"`
 	FilterIdle     string `yaml:"filter_idle"`
 	PreviewSearch  string `yaml:"preview_search"`
+	Usage          string `yaml:"usage"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -187,6 +190,7 @@ func DefaultConfig() Config {
 			FilterWorking:  "a",
 			FilterIdle:     "i",
 			PreviewSearch:  "S",
+			Usage:          "U",
 		},
 		SidebarWidth:       30,
 		RefreshInterval:    "200ms",
@@ -212,6 +216,8 @@ func DefaultConfig() Config {
 		LineNumbers:         "off",
 		NumbersAutoHide:     "off",
 		CheckForUpdates:     true,
+		UsageLine:           true,
+		UsageExtra:          true,
 		FocusLastSession:    true,
 		RememberGroupState:  true,
 		RestoreSessions:     true,

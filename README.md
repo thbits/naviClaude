@@ -16,6 +16,7 @@ it layers on top of your existing tmux setup instead of replacing it.
 - **Attention first** -- sessions that need you sort to the top, and `Space` jumps to the next one
 - **Live preview and passthrough** -- watch a session, search its text, or type into it without leaving the TUI
 - **Session management** -- create, rename, move, kill and resume sessions, by keyboard or mouse
+- **Account usage** -- how much of your Claude and Codex plan is used against the time that has passed, in the title bar; `U` shows every limit
 - **Changed files** -- see what the selected session edited and open any file in your editor
 - **Alerts** -- a sound, a tmux window marker and an optional desktop banner, even while naviClaude is closed
 - **Restore after restart** -- after a reboot or tmux restart, the first launch resumes the sessions that were running
@@ -83,6 +84,7 @@ For mouse support, set `set -g mouse on` in your tmux config.
 | `w` / `d` / `a` / `i` | Show only waiting / done / working / idle sessions |
 | `n` | New session |
 | `F` | Changed files |
+| `U` | Account usage, and logging in |
 | `K` | Kill the session (asks first) |
 | `?` | Help |
 | `q` | Quit |

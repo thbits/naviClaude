@@ -22,6 +22,8 @@ type StatusBarModel struct {
 	pending         string // a typed count awaiting its motion, shown like vim's showcmd
 	confirmKill     bool   // the kill prompt is up, whatever the mode
 	previewSearch   bool   // preview matches are highlighted, so n / N / Esc act on them
+
+	usageLogin bool // the usage popup has an agent to log in
 }
 
 // statusHint is one key hint. key is the label replayed when the hint is
@@ -68,6 +70,9 @@ func (m *StatusBarModel) SetKeyHints(hints []StatusHintInput) {
 		m.listHints[i] = statusHint{key: h.Key, desc: h.Desc, pinned: i == len(hints)-1}
 	}
 }
+
+// SetUsageLogin shows the login hint while the usage popup is open.
+func (m *StatusBarModel) SetUsageLogin(v bool) { m.usageLogin = v }
 
 // SetMode sets the current mode which determines which hints are displayed.
 func (m *StatusBarModel) SetMode(mode string) {
@@ -318,6 +323,12 @@ func (m StatusBarModel) hintsForMode() []statusHint {
 		return []statusHint{{key: "any key", desc: "close"}}
 	case "stats":
 		return []statusHint{{key: "Tab", desc: "cycle filter"}, {key: "any key", desc: "close"}}
+	case "usage":
+		hints := []statusHint{{key: "r", desc: "refresh"}}
+		if m.usageLogin {
+			hints = append(hints, statusHint{key: "Enter", desc: "log in"})
+		}
+		return append(hints, statusHint{key: "Esc", desc: "close"})
 	case "themepicker":
 		return []statusHint{{key: "j/k", desc: "navigate", inert: true}, {key: "Enter", desc: "apply"}, {key: "Esc", desc: "cancel"}}
 	case "contextmenu":

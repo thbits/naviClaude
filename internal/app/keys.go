@@ -32,6 +32,7 @@ type KeyMap struct {
 	FilterWorking  string
 	FilterIdle     string
 	PreviewSearch  string
+	Usage          string
 }
 
 // DefaultKeyMap returns the default key bindings.
@@ -59,6 +60,7 @@ func DefaultKeyMap() KeyMap {
 		FilterWorking:  "a",
 		FilterIdle:     "i",
 		PreviewSearch:  "S",
+		Usage:          "U",
 	}
 }
 
@@ -94,6 +96,7 @@ func keyFieldBindings(kb config.KeyBindings, km *KeyMap) []keyFieldBinding {
 		{"filter_working", kb.FilterWorking, &km.FilterWorking},
 		{"filter_idle", kb.FilterIdle, &km.FilterIdle},
 		{"preview_search", kb.PreviewSearch, &km.PreviewSearch},
+		{"usage", kb.Usage, &km.Usage},
 	}
 }
 
@@ -158,6 +161,7 @@ func (km KeyMap) HelpBindings() []HelpBinding {
 		{km.PreviewSearch, "Search the preview text (then n / N: next / previous match)"},
 		{km.Detail, "Detail"},
 		{km.Stats, "Stats"},
+		{km.Usage, "Account usage: plan limits, and logging in"},
 		// App
 		{km.LineNumbers, "Toggle row numbers"},
 		{KeyThemePicker, "Theme picker"},

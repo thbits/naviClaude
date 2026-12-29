@@ -52,6 +52,9 @@ const (
 	// ModePreviewSearch has the preview's one-line query input open: typing
 	// searches the preview text, Enter keeps the matches and Esc drops them.
 	ModePreviewSearch
+
+	// ModeUsage shows a centered popup with each agent's account usage.
+	ModeUsage
 )
 
 // dirAction records which session-creation flow opened the directory picker, so
@@ -95,6 +98,8 @@ func (m Mode) String() string {
 		return "changed files"
 	case ModePreviewSearch:
 		return "preview search"
+	case ModeUsage:
+		return "usage"
 	default:
 		return "unknown"
 	}

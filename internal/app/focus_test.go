@@ -15,6 +15,7 @@ func TestFocusedPaneMapping(t *testing.T) {
 		ModeHelp:          PaneList,
 		ModeDetail:        PaneList,
 		ModeStats:         PaneList,
+		ModeUsage:         PaneList,
 		ModeThemePicker:   PaneList,
 		ModeDirPicker:     PaneList,
 		ModeResumePicker:  PaneList,
