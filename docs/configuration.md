@@ -77,6 +77,7 @@ window_name: "{project}"
 check_for_updates: true
 usage_line: true
 usage_extra: true
+title_tmux_session: true
 focus_last_session: true
 remember_group_state: true
 restore_sessions: true
@@ -117,6 +118,7 @@ The `notifications:` block is described in [Notifications](notifications.md#cust
 | `check_for_updates` | `true` | Check GitHub on startup for a newer release and show "update available" in the status bar (cached for 6 hours; release builds only) |
 | `usage_line` | `true` | Show how much of each account's plan is used, in the title bar (see [Features](features.md#preview-and-details)). `false` hides it and stops the background refreshes; the `U` popup still works |
 | `usage_extra` | `true` | Include paid extra usage (`extra $80/$100`) there once 75% of its limit is used. `false` leaves it to the `U` popup |
+| `title_tmux_session` | `true` | Name the tmux session naviClaude runs in, at the right of the title bar. `false` hides it |
 | `focus_last_session` | `true` | On startup, re-focus the session you last had selected; if it no longer exists, the list starts on its first session |
 | `remember_group_state` | `true` | On startup, restore the open/closed state of groups you manually toggled |
 | `restore_sessions` | `true` | After a reboot or tmux restart, resume the sessions that were running, back in their panes (see [Restore after restart](usage.md#restore-after-restart)) |

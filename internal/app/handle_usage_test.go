@@ -198,6 +198,25 @@ func TestUsageClicks(t *testing.T) {
 	}
 }
 
+func TestTitleBarTmuxSessionCanBeHidden(t *testing.T) {
+	m, clk, f := usageModel(t)
+	f.saved = numbers(*clk, 34)
+	m.currentTmuxSession = "work"
+	for _, on := range []bool{true, false} {
+		m.cfg.TitleTmuxSession = on
+		*clk = clk.Add(time.Minute)
+		settle(t, m, m.usageTickCmd())
+		row := topRow(m)
+		if got := strings.HasSuffix(row, "work "); got != on || ansi.StringWidth(row) != m.width {
+			t.Errorf("title_tmux_session %v: top row = %q", on, row)
+		}
+		bar, from, to := m.layoutTitleBar()
+		if got := ansi.Strip(ansi.Cut(bar, from, to)); !strings.HasPrefix(got, "Claude 5h") || strings.HasSuffix(got, " ") {
+			t.Errorf("title_tmux_session %v: the usage's click area holds %q", on, got)
+		}
+	}
+}
+
 func TestTitleBarKeepsTheCountsBesideTheUsage(t *testing.T) {
 	m, clk, f := usageModel(t)
 	f.saved = numbers(*clk, 34)

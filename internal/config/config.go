@@ -84,6 +84,7 @@ type Config struct {
 	CheckForUpdates     bool          `yaml:"check_for_updates"`      // check GitHub for a newer release on startup (default true)
 	UsageLine           bool          `yaml:"usage_line"`             // show each account's plan usage in the title bar (default true)
 	UsageExtra          bool          `yaml:"usage_extra"`            // include paid extra usage there (default true)
+	TitleTmuxSession    bool          `yaml:"title_tmux_session"`     // name the current tmux session at the right of the title bar (default true)
 	Editor              string        `yaml:"editor"`                 // editor for opening changed files; empty falls back to $EDITOR, then vi
 	FocusLastSession    bool          `yaml:"focus_last_session"`     // re-select the last focused session on startup (default true)
 	RememberGroupState  bool          `yaml:"remember_group_state"`   // restore manually-toggled group open/closed state on startup (default true)
@@ -218,6 +219,7 @@ func DefaultConfig() Config {
 		CheckForUpdates:     true,
 		UsageLine:           true,
 		UsageExtra:          true,
+		TitleTmuxSession:    true,
 		FocusLastSession:    true,
 		RememberGroupState:  true,
 		RestoreSessions:     true,

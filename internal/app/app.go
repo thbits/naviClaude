@@ -3169,22 +3169,24 @@ func (m Model) layoutTitleBar() (bar string, from, to int) {
 		name += " " + filterTag(f)
 	}
 
-	tmuxSess := m.currentTmuxSession
-	if tmuxSess == "" {
-		tmuxSess = "unknown"
+	const summaryGap = "  "
+	right, usageGap := styles.TitleBarDim.Render(" "), 0
+	if m.cfg.TitleTmuxSession {
+		tmuxSess := m.currentTmuxSession
+		if tmuxSess == "" {
+			tmuxSess = "unknown"
+		}
+		right, usageGap = styles.TitleBarDim.Render(tmuxSess+" "), 4
 	}
-	right := styles.TitleBarDim.Render(tmuxSess + " ")
-
-	const summaryGap, usageGap = "  ", 4
 	leftLine := name
 	budget := m.width - lipgloss.Width(name) - len(summaryGap) - lipgloss.Width(right) - 1
 	counts := countStatuses(m.sessions, m.background)
 	summary := renderStatusSummary(counts, budget)
 	// The usage takes the room the session counts leave, at worst after they drop their labels.
-	account := m.titleUsage(budget - lipgloss.Width(summary) - 2*usageGap)
+	account := m.titleUsage(budget - lipgloss.Width(summary) - usageGap - 4)
 	if account == "" && summary != "" {
 		bare := renderStatusSummary(counts, lipgloss.Width(summary)-1)
-		if account = m.titleUsage(budget - lipgloss.Width(bare) - 2*usageGap); account != "" && bare != "" {
+		if account = m.titleUsage(budget - lipgloss.Width(bare) - usageGap - 4); account != "" && bare != "" {
 			summary = bare
 		} else {
 			account = ""
