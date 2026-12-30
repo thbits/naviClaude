@@ -235,13 +235,14 @@ async function loadControls(c) {
   if (c !== current()) return;
   c.controls = k;
   chip("mode", k.modes?.length > 1 && (k.modes.find((m) => m.key === k.mode)?.label ?? k.mode), () => modeSheet(c));
-  chip("model", k.models?.length && (rowOf(c.pane)?.model || (k.models.find((m) => m.key === k.model)?.label ?? k.model)), () => modelSheet(c));
+  // Before the first reply nothing says which model runs, and it can be changed all the same.
+  chip("model", k.models?.length && (rowOf(c.pane)?.model || (k.models.find((m) => m.key === k.model)?.label ?? k.model) || "Model"), () => modelSheet(c));
 }
 const labels = { mode: "Mode", model: "Model" };
 function chip(id, label, onclick) {
   const b = $(id);
   b.hidden = !label;
-  b.setAttribute("aria-label", labels[id] + ": " + label);
+  b.setAttribute("aria-label", label === labels[id] ? label : labels[id] + ": " + label);
   b.onclick = onclick;
   b.replaceChildren(el("span", null, label || ""), icon("chevron", "turn"));
 }
