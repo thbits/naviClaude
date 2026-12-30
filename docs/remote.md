@@ -55,11 +55,12 @@ The code is drawn dark on light whatever your theme, with its margin, so that a 
 
 ## On the phone
 
-The list is the dashboard's: the same groups, order, folds and marks, and a fold on either side shows on the other. The magnifier searches open and closed sessions. In a session:
+The list is the dashboard's: the same groups, order, folds and marks, and a fold on either side shows on the other. The magnifier searches open and closed sessions. The ring beside it is how much of the 5-hour limit is used; tap it for every limit of the account, the weekly ones and paid extra usage included, with when each resets. The numbers are the dashboard's, refreshed while the page is open, and `usage_line: false` hides the ring as well. In a session:
 
 - **Send while Claude works.** The message is queued; **Take back** returns it to the box as long as Claude has not read it.
 - **Photos and files** (`+`). They are saved in naviClaude's cache folder on this computer (`~/Library/Caches/naviclaude/uploads/` on a Mac), readable only by you, and Claude reads them without asking. Files there older than 30 days are deleted.
 - **`/`** lists the commands that work from a phone, with your own commands and skills. Commands that open a screen in the terminal are left out.
+- **Suggested next message.** When Claude Code offers one in the terminal, it shows dimmed in the message box here too, a few seconds after the reply. Tap the arrow at the end of its line (or press Tab on a keyboard) to take it, then change it or send it. It goes away when you type. Claude Code makes one suggestion at most and often none, for example in plan mode or near a usage limit; its own **Prompt suggestions** setting in `/config` turns them off.
 - **Mode and model**, the two buttons under the text. A model or effort you choose also becomes Claude Code's default for new sessions, as `/model` does in the terminal, and can only be changed while Claude is not working. Bypass permissions cannot be turned on from the phone.
 - **`+57 -4`** opens the files the session changed, each with its diff.
 - **`•••`** is the dashboard's right-click menu: rename, pin, set as unread, move to another tmux session, copy the id, path or branch to the phone, open the session, its folder or your editor on the computer's own screen, kill. A closed session offers resume, resume as a copy, and the same copy and open actions.

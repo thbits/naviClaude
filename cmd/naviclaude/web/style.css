@@ -90,6 +90,8 @@ body:not(.open) #chat, body.open #list { display: none; }
 #bar { display: flex; align-items: center; padding-inline-end: calc(var(--edge) - 12px); }
 #bar button { display: grid; place-items: center; width: 44px; height: 44px; color: var(--soft); }
 #bar .i { width: 19px; height: 19px; }
+#bar .ring { width: 22px; height: 22px; fill: none; stroke: var(--border); stroke-width: 3.5; transform: rotate(-90deg); }
+#usage-ring { stroke: var(--soft); } .near #usage-ring { stroke: var(--amber-ink); } .over #usage-ring { stroke: var(--red-ink); } .old #usage-ring { stroke: var(--gray); }
 #find[aria-expanded=true] { color: var(--blue-ink); }
 #search { display: block; width: auto; margin: 4px var(--edge) 2px; align-self: stretch; }
 #list h1 { flex: 1; padding: 0 var(--edge); font: 700 1.0625rem/1.5 var(--mono); color: var(--blue-ink); }
@@ -297,6 +299,10 @@ summary:active { color: var(--fg); }
 .chip .turn { flex: none; width: 11px; height: 11px; transform: rotate(90deg); }
 #stop, #stop[hidden] + #send { margin-inline-start: auto; }
 #stop:not([hidden]) + #send { margin-inline-start: 6px; }
+#card { position: relative; }
+#offer { position: absolute; top: 0; right: 2px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--blue-ink); }
+#offer .i { width: 20px; height: 20px; } #offer:active { opacity: .6; }
+#card:has(#offer:not([hidden])) textarea { padding-right: 46px; }
 #files { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 0; }
 #files li { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; padding-inline-start: 10px; background: var(--bg-hover); border-radius: 8px; font: .8125rem var(--mono); }
 #files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -346,6 +352,15 @@ dialog::backdrop { background: color-mix(in oklab, var(--bg-panel) 72%, transpar
 dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; padding-bottom: 12px; font-size: .875rem; }
 .gauge { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--border); overflow: hidden; }
 .gauge i { display: block; height: 100%; background: var(--green-ink); } .gauge.full i { background: var(--red); }
+.limits { display: grid; gap: 14px; }
+.usagehead, .limit p { display: flex; align-items: baseline; gap: 8px; }
+.usagehead span { margin-inline-start: auto; } .usagehead { color: var(--soft); font-size: .875rem; } .usagehead b { color: var(--fg); font-size: 1rem; }
+.limit p { justify-content: space-between; } .limit strong { font: 600 .9375rem var(--mono); font-variant-numeric: tabular-nums; }
+.limit small, .legend { color: var(--soft); font-size: .8125rem; line-height: 1.4; }
+.limit .gauge { position: relative; height: 8px; margin-block: 4px; border-radius: 4px; }
+.limit .gauge i { background: var(--soft); } .limit .gauge b { position: absolute; inset-block: 0; width: 2px; background: var(--fg); }
+.near .gauge i { background: var(--amber-ink); } .near strong { color: var(--amber-ink); }
+.over .gauge i { background: var(--red-ink); } .over strong { color: var(--red-ink); }
 .item .words { flex: 1; min-width: 0; }
 .item small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font: .8125rem/1.4 var(--mono); }
 .group-picker { display: grid; gap: 8px; }

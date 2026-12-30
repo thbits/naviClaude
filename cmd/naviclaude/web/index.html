@@ -30,6 +30,7 @@
   <symbol id="i-chevron" viewBox="0 0 16 16"><path d="m6 3.5 4.5 4.5L6 12.5"/></symbol>
   <symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol>
   <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v10M3.8 8.8 8 13l4.2-4.2"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M3 8h10M8.8 3.8 13 8l-4.2 4.2"/></symbol>
   <symbol id="i-send" viewBox="0 0 16 16"><path d="M8 13V3M3.8 7.2 8 3l4.2 4.2"/></symbol>
   <symbol id="i-stop" viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/></symbol>
   <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
@@ -79,6 +80,7 @@
   <section id="list" aria-label="Sessions">
     <header>
       <div id="bar"><h1>naviClaude</h1>
+        <button id="usage" type="button" aria-label="Usage" hidden><svg class="ring" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle id="usage-ring" cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="0 100"/></svg></button>
         <button id="find" type="button" aria-label="Search sessions" aria-expanded="false"><svg class="i"><use href="#i-search"/></svg></button>
         <button id="bell" type="button" aria-label="Notifications"><svg class="i"><use href="#i-bell"/></svg></button></div>
       <input id="search" type="search" placeholder="Search sessions" aria-label="Search sessions" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" hidden>
@@ -107,6 +109,7 @@
       <ul id="slash" aria-label="Commands" hidden></ul>
       <ul id="files" aria-label="Attached files" hidden></ul>
       <textarea id="text" rows="1" dir="auto" enterkeyhint="enter" aria-label="Message"></textarea>
+      <button id="offer" type="button" hidden><svg class="i"><use href="#i-right"/></svg></button>
       <div id="tools">
         <button id="attach" type="button" aria-label="Add photos or files"><svg class="i"><use href="#i-plus"/></svg></button><input id="pick" type="file" multiple hidden>
         <button id="mode" class="chip" type="button" hidden></button>

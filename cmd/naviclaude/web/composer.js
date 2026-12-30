@@ -34,7 +34,7 @@ export function openComposer() {
   text.value = "";
   drawFiles();
   $("slash").hidden = true;
-  for (const id of ["mode", "model"]) $(id).hidden = true;
+  for (const id of ["mode", "model", "offer"]) $(id).hidden = true;
 }
 
 // drawComposer fits the message box to the session's state.
@@ -52,12 +52,41 @@ export function drawComposer(r) {
   const asking = r?.status === "waiting" && !c.agent;
   box.hidden = (store.loaded && !r) || (asking && !$("prompt").hidden);
   const busy = r?.status === "working" && !c.agent && !r.activity?.turn_ended;
-  text.placeholder = c.agent ? "Message this agent" : busy ? "Add to what Claude is doing" : "Message Claude";
+  const offered = b.files.length || b.sending ? "" : suggestion(c, r);
+  text.placeholder = c.agent ? "Message this agent" : busy ? "Add to what Claude is doing" : offered || "Message Claude";
+  $("offer").hidden = !offered || !!text.value;
+  $("offer").setAttribute("aria-label", "Take the suggestion: " + offered);
   $("attach").hidden = !!c.agent;
   $("stop").hidden = !busy;
   $("send").disabled = (!text.value.trim() && !b.files.length) || b.sending || b.files.some((f) => !f.path);
   if (r && !c.agent && !asking && c.session && c.controlsFor !== r.status + r.model) { c.controlsFor = r.status + r.model; loadControls(c); }
 }
+
+// suggestion is the next prompt Claude offers in the terminal's empty box, asked for after each turn.
+function suggestion(c, r) {
+  if (c.agent || !c.session || !["idle", "done"].includes(r?.status)) { c.offered = c.offerFor = ""; return ""; }
+  if (c.offerFor !== r.last_activity) { c.offerFor = r.last_activity; loadSuggestion(c, r.last_activity); }
+  return c.offered || "";
+}
+async function loadSuggestion(c, turn) {
+  for (const wait of [0, 2000, 3000, 5000]) { // Claude thinks of it only after its reply is out
+    await new Promise((done) => setTimeout(done, wait));
+    if (c !== current() || c.offerFor !== turn) return;
+    let offer = "";
+    try { offer = (await api(query("/api/suggestion", { pane: c.pane, session: c.session }))).text; } catch { /* the box works without it */ }
+    if (c !== current() || c.offerFor !== turn) return;
+    if (offer !== (c.offered || "")) { c.offered = offer; drawChrome(); }
+    if (offer) return;
+  }
+}
+// takeSuggestion only fills the box: sending stays a tap of its own.
+function takeSuggestion() {
+  const c = current();
+  setText(c, c.offered);
+  drawChrome();
+  if (!matchMedia("(pointer: coarse)").matches) text.focus(); // on a phone the keyboard would cover the chat
+}
+$("offer").addEventListener("click", takeSuggestion);
 
 box.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -69,6 +98,7 @@ box.addEventListener("submit", async (e) => {
   const title = rowOf(c.pane)?.title;
   const message = [typed.trim(), ...files.map((f) => "@" + f.path)].filter(Boolean).join(" "); // Claude reads an @ file without asking first
   b.sending = true;
+  c.offered = ""; // it was about the turn before this message
   note("");
   const sent = addPending(c, { text: message, label: "sending" });
   b.files = [];
@@ -135,6 +165,11 @@ text.addEventListener("input", () => {
   drawSlash();
 });
 text.addEventListener("keydown", (e) => {
+  if ((e.key === "Tab" || e.key === "ArrowRight") && !e.shiftKey && !$("offer").hidden) { // as in the terminal
+    e.preventDefault();
+    takeSuggestion();
+    return;
+  }
   // On a phone Enter is the only way to start a new line.
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) {
     e.preventDefault();

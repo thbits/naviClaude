@@ -211,6 +211,12 @@ The bell in the list header is an outline when off and filled when on. Its sheet
 ### Notes above the composer
 One centred line in soft text: errors, what became of a message, or why nothing can be sent. When text left in the terminal is in the way it ends in a blue "Bring it here", which moves that text into the composer.
 
+### Usage ring and sheet
+A 22px ring in the list header fills with the 5-hour limit: soft while use is behind the pace, amber near it, red past it, gray when the numbers are over 20 minutes old. It is hidden when there are none. Its sheet lists every limit as a name, a percentage in the same colour and an 8px bar, with a 2px line where an even pace would be.
+
+### Suggested message
+What Claude Code offers in the terminal's empty box is the composer's placeholder, with a plain blue arrow at the end of its first line (44px to tap, no ground). A tap turns it into text in the box and never sends it. The arrow hides once there is text or a file.
+
 ### Search, offline
 The magnifier in the list header opens a search field over open and closed sessions. When the Mac cannot be reached an amber bar takes the top of the page, above the header, and marks and timers stand still.
 

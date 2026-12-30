@@ -146,6 +146,21 @@ func (s *webServer) setControl(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// readSuggestion answers with the next prompt Claude offers in its empty message box, if any.
+func (s *webServer) readSuggestion(w http.ResponseWriter, r *http.Request) {
+	ws, ok := s.session(w, r.FormValue("pane"), r.FormValue("session"), false)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), webControlsWait)
+	defer cancel()
+	text, err := s.suggest(ctx, ws)
+	if err != nil {
+		text = "" // a busy or scrolled pane shows none; the page works without it
+	}
+	writeJSON(w, map[string]string{"text": text})
+}
+
 // Variables, so tests need no terminal. A driver of its own is safe: pane locks are shared.
 var (
 	drafts        = drive.New(tmux.New())

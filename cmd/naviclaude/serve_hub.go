@@ -121,6 +121,13 @@ func modTime(path string) time.Time {
 	return fi.ModTime()
 }
 
+// usageOn reports whether the config shows the account usage.
+func (h *webHub) usageOn() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.cfg.UsageLine
+}
+
 // applyConfig orders and folds the list as cfg says, like the TUI does at start.
 func (h *webHub) applyConfig(cfg config.Config) {
 	h.cfg = cfg

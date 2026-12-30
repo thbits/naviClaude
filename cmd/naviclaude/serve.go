@@ -77,6 +77,8 @@ type webServer struct {
 	controls  func(ctx context.Context, ws webSession) webControls
 	control   func(ctx context.Context, ws webSession, field, value string) error
 	unqueue   func(ctx context.Context, ws webSession) (text string, err error)
+	suggest   func(ctx context.Context, ws webSession) (string, error)
+	usage     *webUsage
 
 	held      atomic.Int32 // requests being held
 	visible   atomic.Int32 // of them, those of a page that is on screen
@@ -180,6 +182,8 @@ func newLiveWeb(devices *remote.Devices) *webServer {
 		commands:  h.commands,
 		controls:  ctl.read,
 		control:   ctl.set,
+		suggest:   func(ctx context.Context, ws webSession) (string, error) { return drv.Suggestion(ctx, ws.s.TmuxPaneID) },
+		usage:     newWebUsage(h.reg, h.usageOn),
 		unqueue: func(ctx context.Context, ws webSession) (string, error) {
 			return drv.Unqueue(ctx, ws.s.TmuxPaneID, changedAt(ws), claude.ChatFile(&ws.s, ""))
 		},
@@ -247,6 +251,9 @@ func (s *webServer) pages() http.Handler {
 	mux.HandleFunc("GET /api/commands", s.authed(s.readCommands))
 	mux.HandleFunc("GET /api/controls", s.authed(s.readControls))
 	mux.HandleFunc("POST /api/controls", s.authed(s.setControl))
+	mux.HandleFunc("GET /api/suggestion", s.authed(s.readSuggestion))
+	mux.HandleFunc("GET /api/usage", s.authed(s.readUsage))
+	mux.HandleFunc("POST /api/usage", s.authed(s.readUsage)) // asks the agents again now
 	mux.HandleFunc("POST /api/unqueue", s.authed(s.takeBack))
 	mux.HandleFunc("POST /api/draft", s.authed(s.takeDraftText))
 	mux.HandleFunc("GET /api/prompt", s.authed(s.readPrompt))

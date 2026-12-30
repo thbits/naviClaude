@@ -5,6 +5,7 @@ import { current, drawChrome, messages, openChat, tasks } from "./chat.js";
 import { allowed, canLock, lock, pair } from "./key.js";
 import { startPush } from "./push.js";
 import { newSheet } from "./sheets.js";
+import { usage } from "./usage.js";
 
 let started = false;
 
@@ -92,6 +93,7 @@ async function start() {
   sessions.kick();
   messages.kick();
   tasks.kick();
+  usage.kick();
   startPush();
 }
 // door shows one of the things that can stand in front of the page.
@@ -154,7 +156,7 @@ $("login").addEventListener("submit", (e) => {
   setup(code);
 });
 
-const loops = [sessions, messages, tasks];
+const loops = [sessions, messages, tasks, usage];
 const kick = () => { for (const l of loops) l.kick(); };
 const lockAfter = 5 * 60 * 1000; // as long as the Mac waits
 let left = 0;
