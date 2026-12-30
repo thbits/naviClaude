@@ -1,0 +1,49 @@
+⏺ The command ran and exited 0. The probe directory now lists:
+
+  a.txt
+  b1.txt
+  w1.txt
+
+  b1.txt is the file the command just wrote (containing probe-one).
+
+✻ Crunched for 11s · done 11:27 PM
+
+❯ Use the WebFetch tool to fetch https://example.com and tell me the page title. Do not use any other tool.
+
+⏺ I couldn't fetch the page. WebFetch isn't available in this session: it isn't in the tool list, and tools.list() has
+  no WebFetch entry.
+
+  You said not to use any other tool, so I didn't try a substitute such as the web-fetch agent or a shell curl. If you
+  want me to fetch it another way, or to enable WebFetch and retry, tell me which.
+
+✻ Cooked for 4s · done 11:27 PM
+
+❯ Use the AskUserQuestion tool right now to ask me exactly one question: "Which color do you prefer?" with header
+  "Color" and options Red (description: warm), Green (description: calm), Blue (description: cool). Single select. Do
+  nothing else first.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which color do you prefer? → Purple 2 please
+
+⏺ Your answer was "Purple 2 please". That isn't one of the three options (Red, Green, Blue), so it came through as a
+  free-text reply. If you meant one of the listed colors, tell me which one.
+
+✻ Crunched for 3s · done 11:28 PM
+
+❯ Use the AskUserQuestion tool right now to ask exactly one question: "Which fruits?" header "Fruits", multiSelect
+  true, options Apple (desc: red), Banana (desc: yellow). Do nothing else first.
+
+⏺ Ask the user the fruits question · 4s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruits
+
+  Which fruits?
+  ❯ 1. [ ] Apple
+           red
+    2. [ ] Banana
+           yellow
+    3. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

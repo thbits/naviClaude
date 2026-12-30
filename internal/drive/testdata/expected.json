@@ -1,0 +1,1095 @@
+{
+ "after-interrupt.txt": null,
+ "agent-finished-main.txt": null,
+ "agent-view-after-esc.txt": null,
+ "agent-view-beta.txt": null,
+ "agent-view-delivered.txt": null,
+ "agent-view-open.txt": null,
+ "agent-view-sent.txt": null,
+ "agent-view-typed.txt": null,
+ "agents-panel-main-idle.txt": null,
+ "agents-panel-main.txt": null,
+ "agents-panel-three.txt": null,
+ "ask-multi-q1.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which size?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Small",
+    "description": "8 inch",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Medium",
+    "description": "12 inch",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Large",
+    "description": "16 inch",
+    "cursor": false
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Size",
+   "Toppings",
+   "Submit"
+  ],
+  "active_tab": "Size",
+  "id": "2be617a038641b2e"
+ },
+ "ask-multi-q2-checked.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which toppings?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Cheese",
+    "description": "classic",
+    "cursor": true,
+    "checked": true
+   },
+   {
+    "key": "2",
+    "label": "Olives",
+    "description": "salty",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "3",
+    "label": "Mushrooms",
+    "description": "earthy",
+    "cursor": false,
+    "checked": true
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "checked": false,
+    "text_input": true
+   }
+  ],
+  "multi": true,
+  "hint": "↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Size",
+   "Toppings",
+   "Submit"
+  ],
+  "active_tab": "",
+  "nav": {
+   "label": "Next",
+   "cursor": false
+  },
+  "id": "1df11e9076a60e38"
+ },
+ "ask-multi-q2-multiselect.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which toppings?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Cheese",
+    "description": "classic",
+    "cursor": true,
+    "checked": false
+   },
+   {
+    "key": "2",
+    "label": "Olives",
+    "description": "salty",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "3",
+    "label": "Mushrooms",
+    "description": "earthy",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "checked": false,
+    "text_input": true
+   }
+  ],
+  "multi": true,
+  "hint": "↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Size",
+   "Toppings",
+   "Submit"
+  ],
+  "active_tab": "Toppings",
+  "nav": {
+   "label": "Next",
+   "cursor": false
+  },
+  "id": "e19c21abd9b92158"
+ },
+ "ask-multi-q2-other-focused.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which toppings?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Cheese",
+    "description": "classic",
+    "cursor": true,
+    "checked": false
+   },
+   {
+    "key": "2",
+    "label": "Olives",
+    "description": "salty",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "3",
+    "label": "Mushrooms",
+    "description": "earthy",
+    "cursor": false,
+    "checked": true
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "checked": true,
+    "text_input": true
+   }
+  ],
+  "multi": true,
+  "hint": "↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Size",
+   "Toppings",
+   "Submit"
+  ],
+  "active_tab": "",
+  "nav": {
+   "label": "Next",
+   "cursor": false
+  },
+  "id": "1df11e9076a60e38"
+ },
+ "ask-multi-q2-other-typed.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which toppings?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Cheese",
+    "description": "classic",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "2",
+    "label": "Olives",
+    "description": "salty",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "3",
+    "label": "Mushrooms",
+    "description": "earthy",
+    "cursor": false,
+    "checked": true
+   },
+   {
+    "key": "4",
+    "label": "Pineapple 3",
+    "description": "",
+    "cursor": true,
+    "checked": true
+   }
+  ],
+  "multi": true,
+  "hint": "↑/↓ to navigate · enter to confirm · ctrl+g to edit in Nvim · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Size",
+   "Toppings",
+   "Submit"
+  ],
+  "active_tab": "",
+  "nav": {
+   "label": "Next",
+   "cursor": false
+  },
+  "id": "1df11e9076a60e38"
+ },
+ "ask-multi-submit-tab.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "Size:      Medium\nToppings:  Mushrooms",
+  "question": "Review your answers",
+  "options": [
+   {
+    "key": "1",
+    "label": "Submit answers",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Cancel",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Size",
+   "Toppings",
+   "Submit"
+  ],
+  "active_tab": "Submit",
+  "id": "e413c777c18c263f"
+ },
+ "ask-single-classic.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which color do you prefer?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Red",
+    "description": "warm",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Green",
+    "description": "calm",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Blue",
+    "description": "cool",
+    "cursor": false
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to select · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Color"
+  ],
+  "active_tab": "Color",
+  "id": "db8856fe4b7e7822"
+ },
+ "ask-single-codemode-other-selected.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which color do you prefer?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Red",
+    "description": "warm",
+    "cursor": false
+   },
+   {
+    "key": "2",
+    "label": "Green",
+    "description": "calm",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Blue",
+    "description": "cool",
+    "cursor": false
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": true,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to submit · ctrl+g to edit in Nvim · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Color"
+  ],
+  "active_tab": "Color",
+  "id": "db8856fe4b7e7822"
+ },
+ "ask-single-codemode-other-typed.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which color do you prefer?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Red",
+    "description": "warm",
+    "cursor": false
+   },
+   {
+    "key": "2",
+    "label": "Green",
+    "description": "calm",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Blue",
+    "description": "cool",
+    "cursor": false
+   },
+   {
+    "key": "4",
+    "label": "Purple 2 please",
+    "description": "",
+    "cursor": true
+   }
+  ],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to submit · ctrl+g to edit in Nvim · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Color"
+  ],
+  "active_tab": "Color",
+  "id": "db8856fe4b7e7822"
+ },
+ "ask-single-codemode.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which color do you prefer?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Red",
+    "description": "warm",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Green",
+    "description": "calm",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Blue",
+    "description": "cool",
+    "cursor": false
+   },
+   {
+    "key": "4",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to select · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Color"
+  ],
+  "active_tab": "Color",
+  "id": "db8856fe4b7e7822"
+ },
+ "ask-single-multiselect-codemode.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which fruits?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Apple",
+    "description": "red",
+    "cursor": true,
+    "checked": false
+   },
+   {
+    "key": "2",
+    "label": "Banana",
+    "description": "yellow",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "3",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "checked": false,
+    "text_input": true
+   }
+  ],
+  "multi": true,
+  "hint": "↑/↓ to navigate · space to toggle · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Fruits"
+  ],
+  "active_tab": "Fruits",
+  "nav": {
+   "label": "Submit",
+   "cursor": false
+  },
+  "id": "8e8e6d5a71bea90b"
+ },
+ "ask-single-multiselect-on-submit.txt": {
+  "kind": "question",
+  "title": "Ask",
+  "detail": "",
+  "question": "Which fruits?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Apple",
+    "description": "red",
+    "cursor": false,
+    "checked": false
+   },
+   {
+    "key": "2",
+    "label": "Banana",
+    "description": "yellow",
+    "cursor": false,
+    "checked": true
+   },
+   {
+    "key": "3",
+    "label": "Type something else",
+    "description": "",
+    "cursor": false,
+    "checked": false,
+    "text_input": true
+   }
+  ],
+  "multi": true,
+  "hint": "↑/↓ to navigate · enter to confirm · esc to cancel",
+  "truncated": false,
+  "tabs": [
+   "Fruits"
+  ],
+  "active_tab": "Fruits",
+  "nav": {
+   "label": "Submit",
+   "cursor": true
+  },
+  "id": "8e8e6d5a71bea90b"
+ },
+ "at-typeahead-gen.txt": null,
+ "at-typeahead.txt": null,
+ "bash-classic.txt": {
+  "kind": "permission",
+  "title": "Bash command",
+  "detail": "Write probe-one to b1.txt and list the probe directory\n\necho probe-one > /private/tmp/claude-501/s/0/scratchpad/probe/b1.txt && ls\n/private/tmp/claude-501/s/0/scratchpad/probe\n\nRule Bash from command line arguments says to ask.\n/permissions to update rules",
+  "question": "Do you want to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "dcb1bc55677b7224"
+ },
+ "bash-codemode-4-options.txt": {
+  "kind": "permission",
+  "title": "Bash command",
+  "detail": "Run shell command\n\necho probe-two > /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt",
+  "question": "Do you want to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe from this project",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "4",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "67ab437cb4cb4f89"
+ },
+ "bash-codemode.txt": {
+  "kind": "permission",
+  "title": "Bash command",
+  "detail": "Run shell command\n\necho probe-one > /private/tmp/claude-501/s/0/scratchpad/probe/b1.txt && ls\n/private/tmp/claude-501/s/0/scratchpad/probe\n\nRule Bash from command line arguments says to ask.\n/permissions to update rules",
+  "question": "Do you want to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "88739414220f4655"
+ },
+ "bg-agent-permission-prompt-in-main.txt": {
+  "kind": "permission",
+  "title": "Bash command",
+  "detail": "Run shell command\n\necho from-subagent > /private/tmp/claude-501/s/0/scratchpad/probe/sub-perm.txt\n\nRule Bash from command line arguments says to ask.\n/permissions to update rules",
+  "question": "Do you want to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x ctrl+k twice to stop background agents · esc to cancel",
+  "truncated": false,
+  "from_agent": "general-purpose",
+  "can_amend": true,
+  "id": "74cecc10dca8643d"
+ },
+ "busy-streaming.txt": null,
+ "busy-tool-running-codemode.txt": null,
+ "busy-with-draft.txt": null,
+ "busy-with-queued-message.txt": null,
+ "edit-codemode-no-amend-typed.txt": {
+  "kind": "permission",
+  "title": "Edit file",
+  "detail": "../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt\n\n1 -hello\n1 +goodbye",
+  "question": "Do you want to make this edit to w1.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No, use the word farewell instead 123",
+    "description": "",
+    "cursor": true
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "id": "45422aa9106f0558"
+ },
+ "edit-codemode-no-amend.txt": {
+  "kind": "permission",
+  "title": "Edit file",
+  "detail": "../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt\n\n1 -hello\n1 +goodbye",
+  "question": "Do you want to make this edit to w1.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No, and tell Claude what to do differently",
+    "description": "",
+    "cursor": true
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "id": "45422aa9106f0558"
+ },
+ "edit-codemode-tab-amend.txt": {
+  "kind": "permission",
+  "title": "Edit file",
+  "detail": "../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt\n\n1 -hello\n1 +goodbye",
+  "question": "Do you want to make this edit to w1.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes, and tell Claude what to do next",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "id": "45422aa9106f0558"
+ },
+ "edit-codemode.txt": {
+  "kind": "permission",
+  "title": "Edit file",
+  "detail": "../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt\n\n1 -hello\n1 +goodbye",
+  "question": "Do you want to make this edit to w1.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "45422aa9106f0558"
+ },
+ "enterplan-or-plan-classic.txt": {
+  "kind": "plan",
+  "title": "Ready to code?",
+  "detail": "",
+  "question": "Would you like to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes, and use auto mode",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, manually approve edits",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Tell Claude what to change",
+    "description": "shift+tab to approve with this feedback",
+    "cursor": false,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+g to edit in Nvim · ~/.claude/plans/mighty-hugging-map.md · esc to cancel",
+  "truncated": false,
+  "plan_path": "~/.claude/plans/mighty-hugging-map.md",
+  "id": "3f3cae23ac69a3c0"
+ },
+ "feedback-survey.txt": null,
+ "finished-agent-view-open.txt": null,
+ "finished-agent-view-resumed.txt": null,
+ "idle-double-esc.txt": {
+  "kind": "other",
+  "title": "",
+  "detail": "",
+  "question": "",
+  "options": [],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to continue · esc to cancel",
+  "id": "dae25560b13d352f"
+ },
+ "left-arrow-background-sessions-view.txt": null,
+ "main-busy-with-panel.txt": null,
+ "main-sendmessage-finished-agent.txt": null,
+ "main-sendmessage-while-agent-running.txt": null,
+ "mcp-tool-classic.txt": {
+  "kind": "permission",
+  "title": "Tool use",
+  "detail": "Claude Docs — Guide Tool: (MCP)\nitems: [\"topic.index\"]\nAbout the Claude Docs — Guide Tool:\nDocs guides: topic.instructions repeats the server instructions. Read it only if your client dropped them. Also\ntopic.<name>, refusal.<code>. After a doc's birth → [\"topic.index\"]. How to share, export or find a doc;…\n(ctrl+o to expand description)",
+  "question": "Do you want to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and don't ask again for Claude Docs — Guide commands in /Users/user/git/naviClaude",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "d040d33805aec53d"
+ },
+ "panel-0-before.txt": null,
+ "panel-1-Down.txt": null,
+ "panel-2-Down.txt": null,
+ "panel-3-Enter.txt": null,
+ "panel-back-on-main.txt": null,
+ "panel-leave-1-Down.txt": null,
+ "panel-leave-2-Up.txt": null,
+ "panel-leave-3-Enter.txt": null,
+ "plan-classic-v2.txt": {
+  "kind": "plan",
+  "title": "Ready to code?",
+  "detail": "",
+  "question": "Would you like to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes, and use auto mode",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, manually approve edits",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Tell Claude what to change",
+    "description": "shift+tab to approve with this feedback",
+    "cursor": false,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+g to edit in Nvim · ~/.claude/plans/mighty-hugging-map.md · esc to cancel",
+  "truncated": false,
+  "plan_path": "~/.claude/plans/mighty-hugging-map.md",
+  "id": "3f3cae23ac69a3c0"
+ },
+ "plan-feedback-focused.txt": {
+  "kind": "plan",
+  "title": "Ready to code?",
+  "detail": "",
+  "question": "Would you like to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes, and use auto mode",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "2",
+    "label": "Yes, manually approve edits",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "Tell Claude what to change",
+    "description": "shift+tab to approve with this feedback",
+    "cursor": true,
+    "text_input": true
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+g to edit in Nvim · ~/.claude/plans/mighty-hugging-map.md · esc to cancel",
+  "truncated": false,
+  "plan_path": "~/.claude/plans/mighty-hugging-map.md",
+  "id": "3f3cae23ac69a3c0"
+ },
+ "plan-feedback-typed.txt": {
+  "kind": "plan",
+  "title": "Ready to code?",
+  "detail": "",
+  "question": "Would you like to proceed?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes, and use auto mode",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "2",
+    "label": "Yes, manually approve edits",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "also add step 4: print done",
+    "description": "shift+tab to approve with this feedback",
+    "cursor": true
+   }
+  ],
+  "multi": false,
+  "hint": "ctrl+g to edit in Nvim · ~/.claude/plans/mighty-hugging-map.md · esc to cancel",
+  "truncated": false,
+  "plan_path": "~/.claude/plans/mighty-hugging-map.md",
+  "id": "3f3cae23ac69a3c0"
+ },
+ "stopped-agent-resumed-by-typing.txt": null,
+ "tasks-1-slash-tasks.txt": {
+  "kind": "other",
+  "title": "",
+  "detail": "",
+  "question": "",
+  "options": [],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to view · esc to close",
+  "id": "dae25560b13d352f"
+ },
+ "tasks-2-Enter.txt": null,
+ "tasks-earlier-1-slash-tasks.txt": {
+  "kind": "other",
+  "title": "",
+  "detail": "",
+  "question": "",
+  "options": [],
+  "multi": false,
+  "hint": "↑/↓ to navigate · enter to view · esc to close",
+  "id": "dae25560b13d352f"
+ },
+ "tasks-running-0-before.txt": null,
+ "tasks-running-1-slash-tasks-while-busy.txt": {
+  "kind": "other",
+  "title": "",
+  "detail": "",
+  "question": "",
+  "options": [],
+  "multi": false,
+  "hint": "↑/↓ to navigate · x to stop · f to foreground · enter to view · esc to close",
+  "id": "dae25560b13d352f"
+ },
+ "tasks-running-detail-view.partial.txt": {
+  "kind": "other",
+  "title": "",
+  "detail": "",
+  "question": "",
+  "options": [],
+  "multi": false,
+  "hint": "← to go back · x to stop · f to foreground · enter/space to close · esc to close",
+  "id": "dae25560b13d352f"
+ },
+ "write-create-classic-after-plan.txt": {
+  "kind": "permission",
+  "title": "Create file",
+  "detail": "../../../../../private/tmp/claude-501/s/0/scratchpad/probe/plan.txt\n\n 1 planned",
+  "question": "Do you want to create plan.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "1d96ecfff08ea0ed"
+ },
+ "write-create-codemode.txt": {
+  "kind": "permission",
+  "title": "Create file",
+  "detail": "../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt\n\n 1 hello",
+  "question": "Do you want to create w1.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": false,
+  "can_amend": true,
+  "id": "e0a30a31cedb77a7"
+ },
+ "write-long-codemode.txt": {
+  "kind": "permission",
+  "title": "",
+  "detail": "",
+  "question": "Do you want to create long.txt?",
+  "options": [
+   {
+    "key": "1",
+    "label": "Yes",
+    "description": "",
+    "cursor": true
+   },
+   {
+    "key": "2",
+    "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)",
+    "description": "",
+    "cursor": false
+   },
+   {
+    "key": "3",
+    "label": "No",
+    "description": "",
+    "cursor": false
+   }
+  ],
+  "multi": false,
+  "hint": "tab to amend · ctrl+x r to report unwanted prompt · esc to cancel",
+  "truncated": true,
+  "can_amend": true,
+  "id": "814e7fb803c880fb"
+ }
+}

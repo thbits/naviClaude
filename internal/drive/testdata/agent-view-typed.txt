@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+
+› From main
+❯ Run the shell command sleep 20 six times, each as its own separate shell call. After each sleep, append a line 'step
+  N' to /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log (N = 1..6). If you receive any message while
+  working, append the message text verbatim as a line 'MSG: <text>' to
+  /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log and continue. At the end report 'sleeper finished'.
+
+  Reading 1 file, running 1 shell command · 13s…
+  ⎿  $ sleep 20 && echo 'step 2' >> /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log (13s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+✢ Generating… (38s · ↓ 40.5k tokens)
+  ⎿  Tip: Run claude --continue or claude --resume to resume a session
+
+──────────────────────────────────────────────────────────────────────────────────────── Sleeper background sleep test ─
+❯ probe message one via panel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to stop
+
+  ◯ main
+  ⏺ general-purpose  Running sleep 20 for step 2                                                  37s · ↓ 40.5k tokens

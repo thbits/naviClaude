@@ -1,0 +1,50 @@
+     Verification
+
+     The file's content is planned.
+
+⏺ Write(/private/tmp/claude-501/s/0/scratchpad/probe/plan.txt)
+  ⎿  Wrote 1 line to /private/tmp/claude-501/s/0/scratchpad/probe/plan.txt
+      1 planned
+
+  Read 1 file
+
+⏺ done
+
+  The file /private/tmp/claude-501/s/0/scratchpad/probe/plan.txt now contains planned. I read it back to
+  confirm.
+
+✻ Brewed for 14s · done 11:31 PM
+
+❯ Write a 1500 word essay about the history of coffee. Do not use tools.
+
+⏺ A Bean That Changed the World: The History of Coffee
+
+  Few plants have shaped human life as deeply as the coffee shrub. Its seeds, roasted and ground and steeped in water,
+  have fueled religious devotion, political argument, scientific inquiry, commerce, and colonial expansion. The drink
+  that now sits on millions of kitchen counters started as a local stimulant in a corner of East Africa, travelled
+  through the Arabian Peninsula and into the cafés of Europe, and then crossed the Atlantic and the Indian Ocean to
+  become one of the most traded commodities on Earth. Its history is also a history of cultivation, labor, and
+  exploitation, and any honest account has to keep those threads in view alongside the pleasure of the cup.
+
+  Origins in the Ethiopian Highlands
+
+  The plant itself is native to the forests of the Ethiopian highlands and to parts of what are now South Sudan and
+  Kenya. Two species dominate the modern trade. Coffea arabica accounts for most of the world's production and is prized
+  for its smoother, more aromatic flavor. Coffea canephora, usually sold as robusta, is hardier and higher in caffeine,
+  with a sharper, more bitter taste. Wild arabica grew in the understory of montane forests, where it developed as a
+  shrub that could thrive in shade and at altitude.
+
+  The best-known origin story is the legend of Kaldi, an Ethiopian goatherd who noticed his animals becoming unusually
+  energetic after eating the red berries of a certain shrub. Kaldi reportedly tried the berries himself and felt the
+  same lift. The tale appears in later written sources, most notably a 17th-century account by the Maronite scholar
+  Antoine Faustus Nairon, and it is almost certainly embellished. Historians cannot confirm it, but it captures
+  something true: people in the region learned early that the berries and leaves of this plant produced alertness and
+  energy, and they used them accordingly.
+
+  Evidence for early use is more concrete. Oromo and other communities in the region reportedly chewed coffee cherries,
+  sometimes mixed with fat, as a food and a stimulant on long journeys. Others made a drink from the dried husks, known
+
+───────────────────────────────────────────────────────────────────────────────────────────────── create-plan-txt-file ─
+❯ draft while busy
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on

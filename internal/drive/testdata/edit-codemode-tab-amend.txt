@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+  ⎿  SessionStart:startup says: Hindsight is tracking the decisions, conventions and history of this repo
+       ↳ memory bank “company”
+
+❯ Create the file /private/tmp/claude-501/s/0/scratchpad/probe/w1.txt containing the single line: hello
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Create the file
+     /private/tmp/claude-501/s/626399…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent created
+     `/private/tmp/claude-501/s/0/scratchpad/bench_liv…
+
+⏺ Write(/private/tmp/claude-501/s/0/scratchpad/probe/w1.txt)
+  ⎿  Wrote 1 line to /private/tmp/claude-501/s/0/scratchpad/probe/w1.txt
+      1 hello
+
+  Read 1 file
+
+⏺ I created /private/tmp/claude-501/s/0/scratchpad/probe/w1.txt. It contains hello followed by a newline (6
+  bytes), and I read it back to confirm.
+
+✻ Cooked for 9s · done 11:25 PM
+
+❯ In /private/tmp/claude-501/s/0/scratchpad/probe/w1.txt replace hello with goodbye
+
+⏺ Replace hello with goodbye in w1.txt and verify · 2s
+  ⎿  Update(/private/tmp/claude-501/s/0/scratchpad/probe/w1.txt)
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Edit file
+ ../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ 1 -hello
+ 1 +goodbye
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to make this edit to w1.txt?
+ ❯ 1. Yes, and tell Claude what to do next
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and
+      always allow access to /private/tmp/claude-501/s/0/scratchpad/probe for this session (shift+tab)
+   3. No
+
+ ctrl+x r to report unwanted prompt · esc to cancel

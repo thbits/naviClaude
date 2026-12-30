@@ -45,6 +45,14 @@ type activityCacheEntry struct {
 	mod   time.Time
 	since time.Time
 	act   session.SessionActivity
+	calls agentCalls
+}
+
+// agentCalls is what the main transcript's tail says of agents still running: the tool_use
+// ids of their calls, and how many more a turn's end counted without naming them.
+type agentCalls struct {
+	tools   []string
+	unnamed int
 }
 
 var (
@@ -70,7 +78,7 @@ func loadActivity(path string, since time.Time) (*session.SessionActivity, error
 	activityMu.Unlock()
 	if hit && prev.size == fi.Size() && prev.mod.Equal(fi.ModTime()) && prev.since.Equal(since) {
 		act := prev.act
-		countBackground(path, since).applyTo(&act)
+		countBackground(path, since).applyTo(&act, prev.calls)
 		return &act, nil
 	}
 
@@ -78,12 +86,12 @@ func loadActivity(path string, since time.Time) (*session.SessionActivity, error
 	if err != nil {
 		return nil, err
 	}
-	act, sawTurn := parseActivity(data, truncated, since)
+	act, sawTurn, calls := parseThread(data, truncated, since, false)
 	if !sawTurn && truncated {
 		// Large attachment and request records can crowd a short turn out.
 		if more, trunc, err := readActivityTail(path, activityTailMaxBytes); err == nil {
 			data, truncated = more, trunc
-			act, sawTurn = parseActivity(data, truncated, since)
+			act, sawTurn, calls = parseThread(data, truncated, since, false)
 		}
 	}
 	// No turn start in the window means none happened since the last read, as
@@ -101,9 +109,9 @@ func loadActivity(path string, since time.Time) (*session.SessionActivity, error
 	}
 
 	activityMu.Lock()
-	activityCache[path] = activityCacheEntry{size: fi.Size(), mod: fi.ModTime(), since: since, act: act}
+	activityCache[path] = activityCacheEntry{size: fi.Size(), mod: fi.ModTime(), since: since, act: act, calls: calls}
 	activityMu.Unlock()
-	countBackground(path, since).applyTo(&act)
+	countBackground(path, since).applyTo(&act, calls)
 	return &act, nil
 }
 
@@ -200,6 +208,13 @@ func isNotification(text string) bool {
 // and monitors are counted separately by countBackground.
 // sawTurn reports whether a turn start was in the data.
 func parseActivity(data []byte, truncated bool, since time.Time) (act session.SessionActivity, sawTurn bool) {
+	act, sawTurn, _ = parseThread(data, truncated, since, false)
+	return act, sawTurn
+}
+
+// parseThread is parseActivity for the main thread, or with sidechain set for a subagent's own
+// transcript, whose every record is a sidechain one.
+func parseThread(data []byte, truncated bool, since time.Time, sidechain bool) (act session.SessionActivity, sawTurn bool, calls agentCalls) {
 	var (
 		pending   []pendingTool
 		async     = map[string]bool{} // background agents awaiting a completion notification
@@ -264,7 +279,7 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 			continue
 		}
 		var rec activityRecord
-		if json.Unmarshal(line, &rec) != nil || rec.IsSidechain {
+		if json.Unmarshal(line, &rec) != nil || rec.IsSidechain != sidechain {
 			continue
 		}
 		switch rec.Type {
@@ -405,15 +420,16 @@ func parseActivity(data []byte, truncated bool, since time.Time) (act session.Se
 	}
 	for _, p := range pending {
 		if isAgentTool(p.name) {
-			act.Agents++
+			calls.tools = append(calls.tools, p.id)
 		}
 	}
-	bg := len(async)
-	if floor := bgFloor - bgDoneAft; floor > bg {
-		bg = floor
+	for id := range async {
+		calls.tools = append(calls.tools, id)
 	}
-	act.Agents += bg
-	return act, sawTurn
+	// A turn's end counts the agents it leaves running without naming them.
+	calls.unnamed = max(0, bgFloor-bgDoneAft-len(async))
+	act.Agents = len(calls.tools) + calls.unnamed
+	return act, sawTurn, calls
 }
 
 // userContent returns a user record's visible text and the tool_use ids its
@@ -516,6 +532,8 @@ func toolSummary(name string, raw json.RawMessage) (string, string) {
 		return name, str("query")
 	case "Skill":
 		return name, str("skill")
+	case "REPL":
+		return name, str("description")
 	case "AskUserQuestion":
 		if qs, ok := in["questions"].([]any); ok && len(qs) > 0 {
 			if q, ok := qs[0].(map[string]any); ok {

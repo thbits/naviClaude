@@ -85,3 +85,78 @@ func TestQuitKeepsOpenGroupsThatWereNotLoaded(t *testing.T) {
 		t.Errorf("saved groups = %v, want aaa kept", got)
 	}
 }
+
+// selectSession puts m's cursor on the session with the given ID.
+func selectSession(t *testing.T, m *Model, id string) {
+	t.Helper()
+	if !m.sidebar.SelectByID(id) {
+		t.Fatalf("session %q is not listed", id)
+	}
+}
+
+// While both run, a group collapsed in one instance collapses in the other on its next tick,
+// and the other's cursor stays where it is.
+func TestOpenInstancesFollowEachOthersGroups(t *testing.T) {
+	a, b, reopened := instances(t)
+	selectSession(t, a, "first")
+	selectSession(t, b, "second")
+	a.sidebar.MoveCursor(-1) // onto the "aaa" header
+	a.sidebar.ToggleGroupAtCursor()
+	a.followViewState()
+	if got := reopened().CollapsedGroups; !got["aaa"] {
+		t.Fatalf("saved groups = %v, want aaa collapsed without quitting", got)
+	}
+	b.followViewState()
+	if !b.sidebar.IsCollapsed("aaa") {
+		t.Error("the other instance did not collapse aaa")
+	}
+	if sel := b.sidebar.SelectedSession(); sel == nil || sel.ID != "second" {
+		t.Errorf("the other instance's cursor moved to %+v", sel)
+	}
+
+	// b's own toggle right after is not undone by a, which has nothing new.
+	b.sidebar.MoveCursor(-1) // onto the "bbb" header
+	b.sidebar.ToggleGroupAtCursor()
+	a.followViewState()
+	b.followViewState()
+	if !b.sidebar.IsCollapsed("bbb") {
+		t.Error("the instance that collapsed bbb lost its own toggle")
+	}
+	a.followViewState()
+	if !a.sidebar.IsCollapsed("bbb") || !a.sidebar.IsCollapsed("aaa") {
+		t.Errorf("first instance: aaa collapsed %v, bbb collapsed %v", a.sidebar.IsCollapsed("aaa"), a.sidebar.IsCollapsed("bbb"))
+	}
+}
+
+// A group collapsed elsewhere around the selected row waits until the cursor leaves it.
+func TestFollowedCollapseWaitsForTheCursor(t *testing.T) {
+	a, b, reopened := instances(t)
+	selectSession(t, b, "first")
+	selectSession(t, a, "first")
+	a.sidebar.MoveCursor(-1)
+	a.sidebar.ToggleGroupAtCursor()
+	a.followViewState()
+	b.followViewState()
+	if sel := b.sidebar.SelectedSession(); sel == nil || sel.ID != "first" || b.sidebar.IsCollapsed("aaa") {
+		t.Fatalf("selected %+v, aaa collapsed %v; want the row kept", sel, b.sidebar.IsCollapsed("aaa"))
+	}
+	b.followViewState()
+	if got := reopened().CollapsedGroups; !got["aaa"] {
+		t.Errorf("the waiting instance opened the group for everyone: %v", got)
+	}
+	selectSession(t, b, "second")
+	b.sidebar.Rebuild()
+	if !b.sidebar.IsCollapsed("aaa") {
+		t.Error("aaa stayed open after the cursor left it")
+	}
+}
+
+// A pin made on the web page or in another instance shows without a restart.
+func TestOpenInstancesFollowEachOthersPins(t *testing.T) {
+	a, b, _ := instances(t)
+	pinGroup(a, "bbb")
+	b.followViewState()
+	if !b.sidebar.IsGroupPinned("bbb") {
+		t.Error("the other instance does not show the pin")
+	}
+}

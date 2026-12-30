@@ -10,3 +10,4 @@ Reference pages for [naviClaude](../README.md).
 - [Notifications](notifications.md): hooks, sounds, window markers, desktop banners
 - [Codex and Pi](codex-and-pi.md): what each agent needs, their hooks, and what is left out
 - [Scripting](scripting.md): `list`, `wait`, `send` and the Claude Code skill
+- [Remote](remote.md): the QR code, what the tunnel exposes, how it is protected, how to stop it

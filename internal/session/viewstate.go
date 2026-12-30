@@ -33,6 +33,18 @@ type ViewStateStore struct {
 	state   ViewState // as loaded or last saved; what an instance changed is measured from it
 	policy  LayoutPolicy
 	loadErr error
+	stamp   fileStamp // the file as Sync last left it
+}
+
+// fileStamp tells one version of a file from the next.
+type fileStamp struct{ mod, size int64 }
+
+func stampOf(path string) fileStamp {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{fi.ModTime().UnixNano(), fi.Size()}
 }
 
 // LayoutPolicy says how pins, group order and open groups combine when another
@@ -115,6 +127,30 @@ func (s *ViewStateStore) SaveLayout(vs ViewState) (saved ViewState, yielded bool
 	// The other fields stay as loaded: this instance has not taken them over.
 	s.state.setLayout(next)
 	return next, yielded, nil
+}
+
+// Sync saves what mine changed in pins, group order and open groups on top of what other running
+// instances saved; changed reports that merged differs from mine. An unchanged file is left alone.
+func (s *ViewStateStore) Sync(mine ViewState) (merged ViewState, changed bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	same := func(a, b ViewState) bool { return sameLayout(a, b) && maps.Equal(a.CollapsedGroups, b.CollapsedGroups) }
+	if s.path == "" || (stampOf(s.path) == s.stamp && same(mine, s.state)) {
+		return mine, false, nil
+	}
+	defer s.lockFile()()
+	disk := s.onDisk()
+	next, _ := mergeLayout(s.state, disk, mine, s.policy)
+	next.CollapsedGroups = mergeGroups(s.state.CollapsedGroups, disk.CollapsedGroups, mine.CollapsedGroups, s.policy)
+	if !same(next, disk) {
+		if err := s.save(next); err != nil {
+			return mine, false, err
+		}
+	}
+	s.state.setLayout(next)
+	s.state.CollapsedGroups = maps.Clone(next.CollapsedGroups)
+	s.stamp = stampOf(s.path)
+	return next, !same(next, mine), nil
 }
 
 // lockFile keeps other instances out until the returned func runs. Some network

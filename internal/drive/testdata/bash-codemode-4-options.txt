@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+  ⎿  SessionStart:startup says: Hindsight is tracking the decisions, conventions and history of this repo
+       ↳ memory bank “company”
+
+❯ Run this exact shell command and nothing else: echo probe-two >
+  /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Run this exact shell command and
+     nothing else: e…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent reported starting a monitor for both runs
+     that would rerun a run if …
+
+⏺ Running the exact echo redirect command · 12s
+  ⎿  $ echo probe-two > /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Run shell command
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ echo probe-two > /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and always allow access to /private/tmp/claude-501/s/0/scratchpad/probe from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,6 +34,7 @@ type KeyMap struct {
 	FilterIdle     string
 	PreviewSearch  string
 	Usage          string
+	Remote         string
 }
 
 // DefaultKeyMap returns the default key bindings.
@@ -61,6 +63,7 @@ func DefaultKeyMap() KeyMap {
 		FilterIdle:     "i",
 		PreviewSearch:  "S",
 		Usage:          "U",
+		Remote:         "R",
 	}
 }
 
@@ -97,6 +100,7 @@ func keyFieldBindings(kb config.KeyBindings, km *KeyMap) []keyFieldBinding {
 		{"filter_idle", kb.FilterIdle, &km.FilterIdle},
 		{"preview_search", kb.PreviewSearch, &km.PreviewSearch},
 		{"usage", kb.Usage, &km.Usage},
+		{remoteAction, kb.Remote, &km.Remote},
 	}
 }
 
@@ -106,8 +110,25 @@ func MigrateKeys(kb config.KeyBindings) config.KeyBindings {
 	if kb.Detail == "d" && (kb.FilterDone == "" || kb.FilterDone == "d") {
 		kb.Detail = "D"
 	}
+	// The phone remote came later and opens a tunnel to the outside: a config that had
+	// given its default key to another action keeps that, and the remote goes without a key.
+	if def := DefaultKeyMap().Remote; !kb.RemoteSet && (kb.Remote == "" || normalizeKey(kb.Remote) == def) {
+		var km KeyMap
+		for _, b := range keyFieldBindings(kb, &km) {
+			if b.action != remoteAction && normalizeKey(b.from) == def {
+				kb.Remote = KeyNone
+				break
+			}
+		}
+	}
 	return kb
 }
+
+const (
+	// KeyNone, as the configured remote key, binds no key to it.
+	KeyNone      = "none"
+	remoteAction = "remote"
+)
 
 // normalizeKey turns a configured key name into tea.KeyMsg.String() form.
 func normalizeKey(k string) string {
@@ -121,9 +142,19 @@ func normalizeKey(k string) string {
 // defaults for any empty values.
 func KeyMapFromConfig(kb config.KeyBindings) KeyMap {
 	km := DefaultKeyMap()
-	for _, b := range keyFieldBindings(MigrateKeys(kb), &km) {
-		if b.from != "" {
+	bindings := keyFieldBindings(MigrateKeys(kb), &km)
+	for _, b := range bindings {
+		switch {
+		case b.action == remoteAction && b.from == KeyNone:
+			*b.to = ""
+		case b.from != "":
 			*b.to = normalizeKey(b.from)
+		}
+	}
+	// Whatever the config says, opening a tunnel never wins a key another action has.
+	for _, b := range bindings {
+		if b.action != remoteAction && *b.to == km.Remote {
+			km.Remote = ""
 		}
 	}
 	return km
@@ -137,7 +168,7 @@ type HelpBinding struct {
 
 // HelpBindings returns bindings for the help overlay, reflecting the current config.
 func (km KeyMap) HelpBindings() []HelpBinding {
-	return []HelpBinding{
+	all := []HelpBinding{
 		// Move around
 		{"j/k g/G {/}", "Rows (5j: 5 down), first / last (5G: row 5), prev / next group"},
 		{"Tab/Shift+Tab", "Cycle panes"},
@@ -162,26 +193,34 @@ func (km KeyMap) HelpBindings() []HelpBinding {
 		{km.Detail, "Detail"},
 		{km.Stats, "Stats"},
 		{km.Usage, "Account usage: plan limits, and logging in"},
+		{km.Remote, "Remote: opens the tunnel and shows its QR code (x stops it)"},
 		// App
 		{km.LineNumbers, "Toggle row numbers"},
 		{KeyThemePicker, "Theme picker"},
 		{km.Help, "Help"},
 		{km.Quit, "Quit"},
 	}
+	// A remote without a key has no line: it opens from a shell with "naviclaude remote start".
+	return slices.DeleteFunc(all, func(b HelpBinding) bool { return b.Key == "" })
 }
 
 // StatusHints returns the configured list-mode hints, most useful first; help comes
 // last and is never dropped, and everything else lives in the help overlay.
 func (km KeyMap) StatusHints() []HelpBinding {
-	return []HelpBinding{
+	hints := []HelpBinding{
 		{keyLabel(km.Focus), "open"},
 		{km.Jump, "jump"},
 		{km.NewSession, "new"},
 		{km.Search, "search"},
-		{km.ToggleChanged, "files"},
-		{km.KillSession, "kill"},
-		{km.Help, "more"},
 	}
+	if km.Remote != "" { // "remote: none" leaves it without a key
+		hints = append(hints, HelpBinding{keyLabel(km.Remote), "remote"})
+	}
+	return append(hints,
+		HelpBinding{km.ToggleChanged, "files"},
+		HelpBinding{km.KillSession, "kill"},
+		HelpBinding{km.Help, "more"},
+	)
 }
 
 // keyLabel shows "enter" as "Enter" and " " as "Space", as the help and hints spell
@@ -243,8 +282,8 @@ func ValidateKeys(kb config.KeyBindings) []KeyConflict {
 	// Track which actions have claimed each configured key.
 	claimed := make(map[string][]string)
 	for _, b := range bindings {
-		if b.from == "" {
-			continue // empty means "use default"; not a configured binding
+		if b.from == "" || (b.action == remoteAction && b.from == KeyNone) {
+			continue // empty means "use default", and an unbound remote claims no key
 		}
 		k := normalizeKey(b.from)
 		claimed[k] = append(claimed[k], b.action)

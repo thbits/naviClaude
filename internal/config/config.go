@@ -163,6 +163,10 @@ type KeyBindings struct {
 	FilterIdle     string `yaml:"filter_idle"`
 	PreviewSearch  string `yaml:"preview_search"`
 	Usage          string `yaml:"usage"`
+	Remote         string `yaml:"remote"` // "none" leaves the remote without a key
+
+	// RemoteSet reports that the file names keys.remote, so its R is a choice and not the default.
+	RemoteSet bool `yaml:"-"`
 }
 
 // DefaultConfig returns the default configuration.
@@ -192,6 +196,7 @@ func DefaultConfig() Config {
 			FilterIdle:     "i",
 			PreviewSearch:  "S",
 			Usage:          "U",
+			Remote:         "R",
 		},
 		SidebarWidth:       30,
 		RefreshInterval:    "200ms",
@@ -315,6 +320,12 @@ func Load(path string) (Config, error) {
 	err = yaml.Unmarshal(data, &cfg)
 	if typeErr := (*yaml.TypeError)(nil); err != nil && !errors.As(err, &typeErr) {
 		return DefaultConfig(), err
+	}
+	var named struct {
+		Keys map[string]yaml.Node `yaml:"keys"`
+	}
+	if yaml.Unmarshal(data, &named) == nil {
+		_, cfg.Keys.RemoteSet = named.Keys["remote"]
 	}
 
 	sanitizeConfig(&cfg)

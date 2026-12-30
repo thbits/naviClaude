@@ -168,7 +168,7 @@ func (m *SidebarModel) MovedGroupOrder(src string, d GroupDrop) []string {
 // RenameGroup carries a group's collapse state, order and selection over to its
 // new name after the tmux session was renamed.
 func (m *SidebarModel) RenameGroup(oldName, newName string) {
-	for _, mp := range []map[string]bool{m.collapsed, m.userToggled, m.savedCollapsed} {
+	for _, mp := range []map[string]bool{m.collapsed, m.userToggled, m.savedCollapsed, m.heldCollapse} {
 		if v, ok := mp[oldName]; ok {
 			mp[newName] = v
 			delete(mp, oldName)

@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+
+› From main
+❯ Run the shell command sleep 25 five times, each as its own shell call. If you receive any message, append it verbatim
+  as a line 'Alpha MSG: <text>' to /private/tmp/claude-501/s/0/scratchpad/probe/multi.log and continue. At
+  the end reply 'Alpha done'.
+
+  Read 1 file, ran 6 shell commands
+  ⎿  Interrupted · What should Claude do instead?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────── Alpha sleeper ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ◯ main
+  ⏺ general-purpose  Running sleep 25, pass 5/5                                      stopped · 2m 23s · ↓ 43.8k tokens

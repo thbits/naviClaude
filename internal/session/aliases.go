@@ -18,6 +18,7 @@ type AliasStore struct {
 
 	// loadErr keeps the last read error so LoadErr can tell corrupt from empty.
 	loadErr error
+	stamp   fileStamp // the file as last read or written
 }
 
 // NewAliasStore creates a store that reads/writes to path.
@@ -40,10 +41,14 @@ func DefaultAliasPath() string {
 	return filepath.Join(home, ".config", "naviclaude", "session-names.json")
 }
 
-// All returns a copy of all aliases.
+// All returns a copy of all aliases, read again when another instance or the web page
+// changed the file.
 func (s *AliasStore) All() map[string]string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.path != "" && stampOf(s.path) != s.stamp {
+		s.load()
+	}
 	out := make(map[string]string, len(s.aliases))
 	for k, v := range s.aliases {
 		out[k] = v
@@ -74,7 +79,7 @@ func (s *AliasStore) Set(sessionID, name string) error {
 	if err := s.save(aliases); err != nil {
 		return err
 	}
-	s.aliases, s.loadErr = aliases, nil
+	s.aliases, s.loadErr, s.stamp = aliases, nil, stampOf(s.path)
 	return nil
 }
 
@@ -86,6 +91,7 @@ func (s *AliasStore) LoadErr() error {
 }
 
 func (s *AliasStore) load() {
+	s.stamp = stampOf(s.path)
 	aliases, err := readAliases(s.path)
 	if err == nil {
 		s.aliases = aliases

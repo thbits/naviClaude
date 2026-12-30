@@ -1,0 +1,50 @@
+  I didn't send that message. My only SendMessage was "probe message two via SendMessage", sent to agent
+  a626a1c79bc52c34c. The log also contains "probe message one via panel", which I didn't send either. Both came from
+  somewhere other than this session's messages, so I can't tell where they originated. I can't check the transcript from
+  here.
+
+  The sleeper followed the instruction in the third message and wrote ok, so it is now finished. Nothing else is running
+  from this session. The log, /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log, is the only artifact it
+  produced.
+
+✻ Churned for 4s · done 11:36 PM
+
+❯ Launch three general-purpose subagents in the background at once (do not await them), with descriptions exactly
+  "Alpha sleeper", "Beta sleeper", "Gamma sleeper". Task for each: "Run the shell command sleep 25 five times, each as
+  its own shell call. If you receive any message, append it verbatim as a line '<NAME> MSG: <text>' to
+  /private/tmp/claude-501/s/0/scratchpad/probe/multi.log and continue. At the end reply '<NAME> done'." with
+  <NAME> replaced by Alpha, Beta, Gamma. Reply 'launched' right after starting them.
+
+⏺ Agent(Alpha sleeper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ Agent(Beta sleeper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ Agent(Gamma sleeper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ launched
+
+  All three are running in the background: Alpha, Beta and Gamma. Each resolved to claude-haiku-5-5 through default
+  routing, which I didn't set. Their output goes to /private/tmp/claude-501/s/0/scratchpad/probe/multi.log.
+
+✻ Waiting for 3 background agents to finish
+
+❯ Run this exact shell command and nothing else: sleep 40 && echo main-sleep-done
+
+⏺ Running sleep 40 then echo main-sleep-done · 3s
+  ⎿  $ sleep 40 && echo main-sleep-done (2s)
+     (ctrl+b twice to run in background)
+
+✢ Honking… (8s · ↓ 170 tokens)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt · ↓ to manage
+
+  ⏺ main
+  ◯ general-purpose  Running sleep 25, pass 3/5                                                1m 10s · ↓ 43.4k tokens
+  ◯ general-purpose  Running third sleep 25                                                    1m 10s · ↓ 41.2k tokens
+  ◯ general-purpose  Sleeping 25s, third of five                                               1m 10s · ↓ 40.4k tokens

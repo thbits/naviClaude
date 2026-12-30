@@ -571,8 +571,12 @@ func defaultZoxideDirs() []string {
 // displayPath shortens a home-prefixed path to ~, using the home dir cached on
 // Show and falling back to a live lookup if it is unset. It is safe to print.
 func (m DirPickerModel) displayPath(p string) string {
+	return displayDir(p, m.homeDir)
+}
+
+// displayDir is p safe to print, with the home directory h (looked up when "") shortened to ~.
+func displayDir(p, h string) string {
 	p = plainText(p)
-	h := m.homeDir
 	if h == "" {
 		h, _ = os.UserHomeDir()
 	}

@@ -2,8 +2,11 @@ package claude
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/thbits/naviClaude/internal/session"
+	"io"
 	"os"
+	"strings"
 )
 
 // editToolNames are the tools that mutate a file; their tool_use input carries
@@ -25,12 +28,6 @@ type changedFilesBlock struct {
 	// tool_result blocks
 	ToolUseID string `json:"tool_use_id"`
 	IsError   bool   `json:"is_error"`
-}
-
-// pendingEdit is an edit whose result is not in the transcript yet.
-type pendingEdit struct {
-	path           string
-	added, removed int
 }
 
 // changedFilesInput covers all four edit tools: Edit/MultiEdit use old/new_string
@@ -75,9 +72,39 @@ func LoadChangedFiles(filePath string) ([]session.ChangedFile, error) {
 		files = append(files, session.ChangedFile{Path: path, Added: added, Removed: removed, Estimated: true})
 	}
 
-	// By tool_use id: only a result tells an edit that was made from a rejected or failed one.
-	pending := make(map[string]pendingEdit)
-	_, err = scanLines(f, func(line []byte, _ bool) bool {
+	err = walkEdits(f, func(tool string, in changedFilesInput) {
+		switch tool {
+		case "Edit":
+			added, removed := lineDiff(in.OldString, in.NewString)
+			accumulate(in.FilePath, added, removed)
+		case "MultiEdit":
+			var added, removed int
+			for _, part := range in.Edits {
+				a, r := lineDiff(part.OldString, part.NewString)
+				added += a
+				removed += r
+			}
+			accumulate(in.FilePath, added, removed)
+		case "Write":
+			// A Write creates or overwrites the file; the prior contents
+			// are not in the transcript, so only additions are known.
+			accumulate(in.FilePath, countLines(in.Content), 0)
+		case "NotebookEdit":
+			accumulate(in.NotebookPath, countLines(in.NewSource), 0)
+		}
+	})
+	return files, err
+}
+
+// walkEdits calls fn for each edit the session itself made, in the order their results came
+// in: only a result tells an edit that was made from a rejected or failed one.
+func walkEdits(r io.Reader, fn func(tool string, in changedFilesInput)) error {
+	type call struct {
+		tool string
+		in   changedFilesInput
+	}
+	pending := make(map[string]call) // by tool_use id
+	_, err := scanLines(r, func(line []byte, _ bool) bool {
 		var rec metricsRecord
 		if err := json.Unmarshal(line, &rec); err != nil {
 			return true
@@ -102,8 +129,8 @@ func LoadChangedFiles(filePath string) ([]session.ChangedFile, error) {
 
 		for _, b := range blocks {
 			if b.Type == "tool_result" {
-				if e, ok := pending[b.ToolUseID]; ok && !b.IsError {
-					accumulate(e.path, e.added, e.removed)
+				if c, ok := pending[b.ToolUseID]; ok && !b.IsError {
+					fn(c.tool, c.in)
 				}
 				delete(pending, b.ToolUseID)
 				continue
@@ -115,38 +142,63 @@ func LoadChangedFiles(filePath string) ([]session.ChangedFile, error) {
 			if err := json.Unmarshal(b.Input, &in); err != nil {
 				continue
 			}
-
-			var e pendingEdit
-			switch b.Name {
-			case "Edit":
-				e.path = in.FilePath
-				e.added, e.removed = lineDiff(in.OldString, in.NewString)
-			case "MultiEdit":
-				e.path = in.FilePath
-				for _, part := range in.Edits {
-					a, r := lineDiff(part.OldString, part.NewString)
-					e.added += a
-					e.removed += r
-				}
-			case "Write":
-				// A Write creates or overwrites the file; the prior contents
-				// are not in the transcript, so only additions are known.
-				e.path, e.added = in.FilePath, countLines(in.Content)
-			case "NotebookEdit":
-				e.path, e.added = in.NotebookPath, countLines(in.NewSource)
-			}
 			if b.ID == "" {
-				accumulate(e.path, e.added, e.removed) // no result can name it
+				fn(b.Name, in) // no result can name it
 				continue
 			}
-			pending[b.ID] = e
+			pending[b.ID] = call{b.Name, in}
 		}
 		return true
 	})
+	return err
+}
+
+// EditDiff writes the edits the transcript of s records for path as diff hunks, oldest first,
+// until they pass limit bytes: all there is to show of a change no repository holds.
+func EditDiff(s *session.Session, path string, limit int) (string, error) {
+	f, err := os.Open(transcriptPath(s))
 	if err != nil {
-		return files, err
+		return "", err
 	}
-	return files, nil
+	defer f.Close()
+
+	var b strings.Builder
+	n := 0
+	hunk := func(before, after string) {
+		if b.Len() > limit {
+			return
+		}
+		n++
+		fmt.Fprintf(&b, "@@ edit %d @@\n", n)
+		old, new := changedLines(before, after)
+		for _, part := range []struct {
+			sign  string
+			lines []string
+		}{{"-", old}, {"+", new}} {
+			for _, l := range part.lines {
+				if b.Len() > limit {
+					return
+				}
+				b.WriteString(part.sign + l + "\n")
+			}
+		}
+	}
+	err = walkEdits(f, func(tool string, in changedFilesInput) {
+		switch {
+		case tool == "NotebookEdit" && in.NotebookPath == path:
+			hunk("", in.NewSource)
+		case in.FilePath != path:
+		case tool == "Edit":
+			hunk(in.OldString, in.NewString)
+		case tool == "MultiEdit":
+			for _, part := range in.Edits {
+				hunk(part.OldString, part.NewString)
+			}
+		case tool == "Write":
+			hunk("", in.Content)
+		}
+	})
+	return b.String(), err
 }
 
 // lineDiff counts added and removed lines via their LCS, matching the "+N -M"

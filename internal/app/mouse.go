@@ -101,6 +101,9 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	if msg.Y >= m.statusBarTop() {
 		if msg.Button == tea.MouseButtonLeft && msg.Y == m.height-1 {
+			if m.statusbar.OnRemote(msg.X) {
+				return m.clickRemote()
+			}
 			return m.clickStatusHint(msg.X)
 		}
 		return m, nil
@@ -502,7 +505,7 @@ func (m Model) overlayHintKey(msg tea.MouseMsg) (tea.KeyMsg, bool) {
 		return tea.KeyMsg{}, false
 	}
 	switch m.mode {
-	case ModeContextMenu, ModeThemePicker, ModeDetail, ModeStats, ModeUsage:
+	case ModeContextMenu, ModeThemePicker, ModeDetail, ModeStats, ModeUsage, ModeRemote:
 		return m.statusHintKey(msg.X)
 	}
 	return tea.KeyMsg{}, false
@@ -526,6 +529,7 @@ func (m Model) overlayOpen() bool {
 		m.dirPicker.IsVisible() ||
 		m.themePicker.IsVisible() ||
 		m.usagePopup.IsVisible() ||
+		m.remotePopup.IsVisible() ||
 		m.statsModel.IsVisible()
 }
 
@@ -565,6 +569,8 @@ func (m Model) handleOverlayMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.dirPickerMouse(msg)
 	case m.themePicker.IsVisible():
 		return m.themePickerMouse(msg)
+	case m.remotePopup.IsVisible():
+		return m.remoteMouse(msg)
 	case m.usagePopup.IsVisible():
 		return m.usageMouse(msg)
 	case m.statsModel.IsVisible():

@@ -1,0 +1,49 @@
+❯ Run this exact shell command and nothing else: echo probe-one >
+  /private/tmp/claude-501/s/0/scratchpad/probe/b1.txt && ls
+  /private/tmp/claude-501/s/0/scratchpad/probe
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Run this exact shell command and
+     nothing else: e…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent created
+     `/private/tmp/claude-501/s/0/scratchpad/bench_liv…
+
+  Ran 1 shell command
+
+⏺ The command ran and exited 0. The probe directory now lists:
+
+  a.txt
+  b1.txt
+  w1.txt
+
+  b1.txt is the file the command just wrote (containing probe-one).
+
+✻ Crunched for 11s · done 11:27 PM
+
+❯ Use the WebFetch tool to fetch https://example.com and tell me the page title. Do not use any other tool.
+
+⏺ I couldn't fetch the page. WebFetch isn't available in this session: it isn't in the tool list, and tools.list() has
+  no WebFetch entry.
+
+  You said not to use any other tool, so I didn't try a substitute such as the web-fetch agent or a shell curl. If you
+  want me to fetch it another way, or to enable WebFetch and retry, tell me which.
+
+✻ Cooked for 4s · done 11:27 PM
+
+❯ Use the AskUserQuestion tool right now to ask me exactly one question: "Which color do you prefer?" with header
+  "Color" and options Red (description: warm), Green (description: calm), Blue (description: cool). Single select. Do
+  nothing else first.
+
+⏺ Ask the user the color question · 16s
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Color
+
+  Which color do you prefer?
+    1. Red
+       warm
+    2. Green
+       calm
+    3. Blue
+       cool
+  ❯ 4. Purple 2 please
+
+  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Nvim · esc to cancel

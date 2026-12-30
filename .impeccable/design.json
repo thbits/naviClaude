@@ -1,0 +1,412 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-30T00:00:00Z",
+  "title": "Design System: naviClaude web remote",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Base",
+        "canonical": "#1e1e2e",
+        "tonalRamp": [
+          "oklch(15% 0.017 283.9)",
+          "oklch(26% 0.023 283.9)",
+          "oklch(37% 0.027 283.9)",
+          "oklch(49% 0.030 283.9)",
+          "oklch(61% 0.030 283.9)",
+          "oklch(73% 0.027 283.9)",
+          "oklch(84% 0.021 283.9)",
+          "oklch(95% 0.012 283.9)"
+        ]
+      },
+      "bg-panel": {
+        "role": "neutral",
+        "displayName": "Mantle",
+        "canonical": "#181825",
+        "tonalRamp": [
+          "oklch(15% 0.014 284.1)",
+          "oklch(26% 0.019 284.1)",
+          "oklch(37% 0.023 284.1)",
+          "oklch(49% 0.025 284.1)",
+          "oklch(61% 0.025 284.1)",
+          "oklch(73% 0.023 284.1)",
+          "oklch(84% 0.018 284.1)",
+          "oklch(95% 0.010 284.1)"
+        ]
+      },
+      "bg-hover": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#313244",
+        "tonalRamp": [
+          "oklch(15% 0.018 282.0)",
+          "oklch(26% 0.024 282.0)",
+          "oklch(37% 0.029 282.0)",
+          "oklch(49% 0.032 282.0)",
+          "oklch(61% 0.032 282.0)",
+          "oklch(73% 0.029 282.0)",
+          "oklch(84% 0.022 282.0)",
+          "oklch(95% 0.013 282.0)"
+        ]
+      },
+      "fg": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "#cdd6f4",
+        "tonalRamp": [
+          "oklch(15% 0.023 272.3)",
+          "oklch(26% 0.032 272.3)",
+          "oklch(37% 0.038 272.3)",
+          "oklch(49% 0.043 272.3)",
+          "oklch(61% 0.043 272.3)",
+          "oklch(73% 0.038 272.3)",
+          "oklch(84% 0.030 272.3)",
+          "oklch(95% 0.017 272.3)"
+        ]
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "Selection",
+        "canonical": "#313244",
+        "tonalRamp": [
+          "oklch(15% 0.018 282.0)",
+          "oklch(26% 0.024 282.0)",
+          "oklch(37% 0.029 282.0)",
+          "oklch(49% 0.032 282.0)",
+          "oklch(61% 0.032 282.0)",
+          "oklch(73% 0.029 282.0)",
+          "oklch(84% 0.022 282.0)",
+          "oklch(95% 0.013 282.0)"
+        ]
+      },
+      "selection-dim": {
+        "role": "neutral",
+        "displayName": "Selection dim",
+        "canonical": "#2a2b3c",
+        "tonalRamp": [
+          "oklch(15% 0.017 281.7)",
+          "oklch(26% 0.023 281.7)",
+          "oklch(37% 0.028 281.7)",
+          "oklch(49% 0.031 281.7)",
+          "oklch(61% 0.031 281.7)",
+          "oklch(73% 0.028 281.7)",
+          "oklch(84% 0.022 281.7)",
+          "oklch(95% 0.012 281.7)"
+        ]
+      },
+      "blue": {
+        "role": "primary",
+        "displayName": "Blue",
+        "canonical": "#89b4fa",
+        "tonalRamp": [
+          "oklch(15% 0.061 259.9)",
+          "oklch(26% 0.084 259.9)",
+          "oklch(37% 0.100 259.9)",
+          "oklch(49% 0.111 259.9)",
+          "oklch(61% 0.111 259.9)",
+          "oklch(73% 0.100 259.9)",
+          "oklch(84% 0.078 259.9)",
+          "oklch(95% 0.045 259.9)"
+        ]
+      },
+      "green": {
+        "role": "secondary",
+        "displayName": "Green",
+        "canonical": "#a6e3a1",
+        "tonalRamp": [
+          "oklch(15% 0.060 142.7)",
+          "oklch(26% 0.082 142.7)",
+          "oklch(37% 0.098 142.7)",
+          "oklch(49% 0.109 142.7)",
+          "oklch(61% 0.109 142.7)",
+          "oklch(73% 0.098 142.7)",
+          "oklch(84% 0.076 142.7)",
+          "oklch(95% 0.044 142.7)"
+        ]
+      },
+      "amber": {
+        "role": "primary",
+        "displayName": "Amber",
+        "canonical": "#fab387",
+        "tonalRamp": [
+          "oklch(15% 0.056 52.6)",
+          "oklch(26% 0.076 52.6)",
+          "oklch(37% 0.091 52.6)",
+          "oklch(49% 0.101 52.6)",
+          "oklch(61% 0.101 52.6)",
+          "oklch(73% 0.091 52.6)",
+          "oklch(84% 0.071 52.6)",
+          "oklch(95% 0.041 52.6)"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "Red",
+        "canonical": "#f38ba8",
+        "tonalRamp": [
+          "oklch(15% 0.071 2.8)",
+          "oklch(26% 0.097 2.8)",
+          "oklch(37% 0.117 2.8)",
+          "oklch(49% 0.130 2.8)",
+          "oklch(61% 0.130 2.8)",
+          "oklch(73% 0.117 2.8)",
+          "oklch(84% 0.091 2.8)",
+          "oklch(95% 0.052 2.8)"
+        ]
+      },
+      "gray": {
+        "role": "secondary",
+        "displayName": "Gray",
+        "canonical": "#6c7086",
+        "tonalRamp": [
+          "oklch(15% 0.019 277.1)",
+          "oklch(26% 0.026 277.1)",
+          "oklch(37% 0.031 277.1)",
+          "oklch(49% 0.034 277.1)",
+          "oklch(61% 0.034 277.1)",
+          "oklch(73% 0.031 277.1)",
+          "oklch(84% 0.024 277.1)",
+          "oklch(95% 0.014 277.1)"
+        ]
+      },
+      "purple": {
+        "role": "secondary",
+        "displayName": "Mauve",
+        "canonical": "#cba6f7",
+        "tonalRamp": [
+          "oklch(15% 0.065 304.8)",
+          "oklch(26% 0.089 304.8)",
+          "oklch(37% 0.107 304.8)",
+          "oklch(49% 0.119 304.8)",
+          "oklch(61% 0.119 304.8)",
+          "oklch(73% 0.107 304.8)",
+          "oklch(84% 0.083 304.8)",
+          "oklch(95% 0.047 304.8)"
+        ]
+      },
+      "cyan": {
+        "role": "secondary",
+        "displayName": "Sky",
+        "canonical": "#89dceb",
+        "tonalRamp": [
+          "oklch(15% 0.046 210.3)",
+          "oklch(26% 0.063 210.3)",
+          "oklch(37% 0.075 210.3)",
+          "oklch(49% 0.083 210.3)",
+          "oklch(61% 0.083 210.3)",
+          "oklch(73% 0.075 210.3)",
+          "oklch(84% 0.058 210.3)",
+          "oklch(95% 0.033 210.3)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#45475a",
+        "tonalRamp": [
+          "oklch(15% 0.018 280.2)",
+          "oklch(26% 0.024 280.2)",
+          "oklch(37% 0.029 280.2)",
+          "oklch(49% 0.032 280.2)",
+          "oklch(61% 0.032 280.2)",
+          "oklch(73% 0.029 280.2)",
+          "oklch(84% 0.022 280.2)",
+          "oklch(95% 0.013 280.2)"
+        ]
+      },
+      "dim": {
+        "role": "neutral",
+        "displayName": "Dim",
+        "canonical": "#45475a",
+        "tonalRamp": [
+          "oklch(15% 0.018 280.2)",
+          "oklch(26% 0.024 280.2)",
+          "oklch(37% 0.029 280.2)",
+          "oklch(49% 0.032 280.2)",
+          "oklch(61% 0.032 280.2)",
+          "oklch(73% 0.029 280.2)",
+          "oklch(84% 0.022 280.2)",
+          "oklch(95% 0.013 280.2)"
+        ]
+      },
+      "dim-text": {
+        "role": "neutral",
+        "displayName": "Subtext",
+        "canonical": "#9399b2",
+        "tonalRamp": [
+          "oklch(15% 0.021 274.7)",
+          "oklch(26% 0.028 274.7)",
+          "oklch(37% 0.034 274.7)",
+          "oklch(49% 0.037 274.7)",
+          "oklch(61% 0.037 274.7)",
+          "oklch(73% 0.034 274.7)",
+          "oklch(84% 0.026 274.7)",
+          "oklch(95% 0.015 274.7)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "App name and sheet titles."
+      },
+      "row": {
+        "displayName": "Row",
+        "purpose": "Session and group names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Conversation and inputs."
+      },
+      "detail": {
+        "displayName": "Detail",
+        "purpose": "Summaries, activity, work lines, code."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Section rules, meta, timestamps."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.2, .8, .2, 1)",
+        "purpose": "Sheets (.24s), page slide (.22s), chevrons (.18s)."
+      },
+      {
+        "name": "breathe-working",
+        "value": "1.6s steps(1) infinite",
+        "purpose": "Working dot."
+      },
+      {
+        "name": "breathe-waiting",
+        "value": "2.4s steps(1) infinite",
+        "purpose": "Waiting bullseye."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow",
+        "value": "359px"
+      },
+      {
+        "name": "two-pane",
+        "value": "860px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in view.",
+      "html": "<button class=\"ds-primary\">Send answers</button>",
+      "css": ".ds-primary { min-height: 48px; padding: 10px 16px; border: 0; border-radius: 8px; font: 600 1rem system-ui,sans-serif; cursor: pointer; background: var(--blue-ink, var(--blue, #89b4fa)); color: var(--bg, #1e1e2e); } .ds-primary:focus-visible { outline: 2px solid var(--blue, #89b4fa); outline-offset: -2px; } .ds-primary:active { background: color-mix(in oklab, var(--blue, #89b4fa) 82%, var(--fg, #cdd6f4)); }"
+    },
+    {
+      "name": "Danger button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Kill a session.",
+      "html": "<button class=\"ds-danger\">Kill session</button>",
+      "css": ".ds-danger { min-height: 48px; padding: 10px 16px; border: 0; border-radius: 8px; font: 600 1rem system-ui,sans-serif; cursor: pointer; background: var(--red, #f38ba8); color: var(--bg, #1e1e2e); } .ds-danger:focus-visible { outline: 2px solid var(--blue, #89b4fa); outline-offset: -2px; }"
+    },
+    {
+      "name": "Next button",
+      "kind": "button",
+      "refersTo": "button-next-waiting",
+      "description": "Jumps to the session that needs you.",
+      "html": "<button class=\"ds-next\">Answer: Fix flaky test</button>",
+      "css": ".ds-next { min-height: 48px; padding: 10px 16px; border: 0; border-radius: 8px; font: 600 1rem system-ui,sans-serif; cursor: pointer; background: var(--amber-ink, var(--amber, #fab387)); color: var(--bg, #1e1e2e); font-family: ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; } .ds-next:focus-visible { outline: 2px solid var(--blue, #89b4fa); outline-offset: -2px; }"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Messages and fields.",
+      "html": "<input class=\"ds-input\" placeholder=\"Message\" aria-label=\"Message\">",
+      "css": ".ds-input { width: 100%; padding: 10px 12px; font: 1rem system-ui,sans-serif; color: var(--fg, #cdd6f4); background: var(--bg, #1e1e2e); border: 1px solid var(--border, #45475a); border-radius: 8px; } .ds-input:focus { outline: none; border-color: var(--blue, #89b4fa); }"
+    },
+    {
+      "name": "User message",
+      "kind": "card",
+      "refersTo": "user-message",
+      "description": "What you sent.",
+      "html": "<div class=\"ds-user\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"m6 3.5 4.5 4.5L6 12.5\"/></svg><span>Keep the defaults</span></div>",
+      "css": ".ds-user { display: flex; gap: 8px; align-items: center; padding: 9px 12px 10px; border-radius: 6px; background: var(--bg-hover, #313244); color: var(--fg, #cdd6f4); font: 1rem/1.5 system-ui,sans-serif; } .ds-user svg { color: var(--blue-ink, var(--blue, #89b4fa)); }"
+    },
+    {
+      "name": "Session row",
+      "kind": "custom",
+      "description": "A session in the list, waiting state.",
+      "html": "<a class=\"ds-row\" href=\"#\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\"><circle cx=\"8\" cy=\"8\" r=\"5.5\"/><circle cx=\"8\" cy=\"8\" r=\"2\" fill=\"currentColor\"/></svg><span>Fix flaky test</span><small>now</small><em>needs approval: Bash go test</em></a>",
+      "css": ".ds-row { display: grid; grid-template-columns: 16px 1fr auto; column-gap: 10px; align-items: center; padding: 9px 16px 10px; background: var(--bg, #1e1e2e); color: var(--fg, #cdd6f4); font: 500 .9375rem/1.4 ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; text-decoration: none; } .ds-row svg { color: var(--amber, #fab387); } .ds-row small { color: var(--soft, #9399b2); font-weight: 400; } .ds-row em { grid-column: 2 / -1; font: normal 400 .8125rem/1.45 ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; color: var(--amber-ink, var(--amber, #fab387)); } .ds-row:hover, .ds-row:active { background: var(--bg-hover, #313244); } .ds-row:focus-visible { outline: 2px solid var(--blue, #89b4fa); outline-offset: -2px; }"
+    },
+    {
+      "name": "Section rule",
+      "kind": "custom",
+      "description": "Label set into a hairline.",
+      "html": "<div class=\"ds-rule\"><span>waiting</span></div>",
+      "css": ".ds-rule { display: flex; align-items: center; gap: 8px; color: var(--label, #9399b2); font: .75rem/1.3 ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; } .ds-rule::before, .ds-rule::after { content: \"\"; height: 1px; background: var(--border, #45475a); } .ds-rule::before { width: 8px; } .ds-rule::after { flex: 1; }"
+    },
+    {
+      "name": "Work line",
+      "kind": "custom",
+      "description": "A burst of tool calls in one sentence.",
+      "html": "<details class=\"ds-work\"><summary>Read 6 files, ran 3 commands</summary><p>Bash go test ./...</p></details>",
+      "css": ".ds-work { color: var(--soft, #9399b2); font: .8125rem/1.45 ui-monospace,\"SF Mono\",Menlo,Consolas,monospace; } .ds-work summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; } .ds-work[open] summary { color: var(--fg, #cdd6f4); } .ds-work p { margin: 0 0 0 6px; padding-left: 8px; border-left: 1px solid var(--border, #45475a); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pocket Terminal",
+    "overview": "The phone page is the terminal dashboard held in one hand: the same grouped list, ruled sections, status marks and theme, with the controls moved to the thumb. It is not a generic chat app of cards and bubbles.\n\nScope is the phone web page (cmd/naviclaude/web), which also goes two-pane on wide screens. The terminal app shares the palette and the status marks.",
+    "keyCharacteristics": [
+      "Flat surfaces separated by tone and 1px hairlines.",
+      "Monospace for the list, tools and chrome; system sans for conversation.",
+      "Status is a shape and a colour, never colour alone.",
+      "Touch targets are at least 44px."
+    ],
+    "rules": [
+      {
+        "name": "The Role Rule",
+        "body": "Colours are roles filled by the active naviClaude theme through /theme.css. The hex values are Catppuccin Mocha defaults; never write a literal colour into a component.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Rule",
+        "body": "Coloured text and filled buttons take --blue-ink, --green-ink, --amber-ink, --cyan-ink, --purple-ink or --red-ink, so light themes stay readable. In dark they equal the base colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Soft Rule",
+        "body": "Secondary text takes --soft, and --soft-raised on a raised or pressed surface. Section labels take --label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Voices Rule",
+        "body": "What the terminal would print is monospace; what Claude and the user say in conversation is sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Depth is a change of ground plus a 1px border. No shadows.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep the terminal's grouping, section order, status marks and background counts.",
+      "**Do** give every control at least 44px of height, and put the main actions at the bottom in thumb reach.",
+      "**Do** pair every status colour with its mark: filled dot working, bullseye waiting, ringed dot done, ring idle, dashed ring closed.",
+      "**Do** render transcript text as text, with dir=\"auto\".",
+      "**Do** honour prefers-reduced-motion."
+    ],
+    "donts": [
+      "**Don't** turn rows into cards or replies into chat bubbles; only the user's own message gets a ground.",
+      "**Don't** add shadows, gradients, web fonts or anything loaded from another origin.",
+      "**Don't** use blue fill for more than the one primary action in view.",
+      "**Don't** use glyph or emoji icons; icons are the inline 16px stroke sprite."
+    ]
+  }
+}

@@ -51,6 +51,9 @@ func themeFor(cfg config.Config, dark bool) string {
 	return styles.Key(name)
 }
 
+// ThemeFor is themeFor for the web page, which shows the same theme outside the terminal.
+func ThemeFor(cfg config.Config, dark bool) string { return themeFor(cfg, dark) }
+
 // currentTheme is the applied theme's key, or the configured one before any
 // was applied through setTheme.
 func (m Model) currentTheme() string {

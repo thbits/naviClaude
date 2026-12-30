@@ -224,9 +224,12 @@ func (m ChangedFilesModel) renderStats(f session.ChangedFile, dim bool) string {
 
 // relPath renders path relative to the session CWD when possible, falling back
 // to the base name so rows stay readable in a narrow panel.
-func (m ChangedFilesModel) relPath(path string) string {
-	if m.cwd != "" {
-		if rel, err := filepath.Rel(m.cwd, path); err == nil && !strings.HasPrefix(rel, "..") {
+func (m ChangedFilesModel) relPath(path string) string { return ChangedFilePath(m.cwd, path) }
+
+// ChangedFilePath is how the changed-files panel names path for a session working in cwd.
+func ChangedFilePath(cwd, path string) string {
+	if cwd != "" {
+		if rel, err := filepath.Rel(cwd, path); err == nil && !strings.HasPrefix(rel, "..") {
 			return plainText(rel)
 		}
 	}

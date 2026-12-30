@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+
+› From main
+❯ Run the shell command sleep 25 five times, each as its own shell call. If you receive any message, append it verbatim
+  as a line 'Alpha MSG: <text>' to /private/tmp/claude-501/s/0/scratchpad/probe/multi.log and continue. At
+  the end reply 'Alpha done'.
+
+  Read 1 file, ran 6 shell commands
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ alpha are you there after stop? append this message as before
+
+  Read 1 file, ran 1 shell command
+
+⏺ Yes, I'm here. I appended your message to the log as Alpha MSG: alpha are you there after stop? append this message as
+  before, and the last two lines of /private/tmp/claude-501/s/0/scratchpad/probe/multi.log now show it.
+
+  Status of the five sleep 25 runs:
+  - Runs 1 to 4 completed with exit code 0.
+  - Run 5 was rejected when you interrupted, so it did not run. I haven't retried it. Tell me if you want it run now.
+
+  Two other things came up:
+  - After run 2, a PostToolUse hook added a note about Hindsight thought #94, which I logged as an Alpha MSG: line. I
+    did not act on its request to share that thought with you.
+  - The log already had earlier lines when I started, including Gamma MSG: hello gamma while main busy. I only appended
+    to it.
+
+  I haven't written Alpha done, because the run isn't finished.
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────── Alpha sleeper ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ◯ main
+  ⏺ general-purpose  Running sleep 25, pass 5/5                                                2m 40s · ↓ 45.1k tokens

@@ -1,0 +1,50 @@
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Run this exact shell command and
+     nothing else: e…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent created
+     `/private/tmp/claude-501/s/0/scratchpad/bench_liv…
+
+  Did not run 1 call
+  ⎿  $ echo probe-one > /private/tmp/claude-501/s/0/scratchpad/probe/b1.txt && ls
+     /private/tmp/claude-501/s/0/scratchpad/probe
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Use the WebFetch tool to fetch https://example.com and tell me the page title. Do not use any other tool.
+
+⏺ I can't fetch that page. WebFetch isn't among the tools available in this session, and loading it would mean using a
+  tool other than WebFetch, which you ruled out. I haven't retried the rejected echo command either.
+
+  If you want the title, I can ask a general-purpose agent to fetch https://example.com and report the title, or you can
+  enable WebFetch and I'll call it directly.
+
+✻ Cooked for 4s · done 11:27 PM
+
+❯ Use the AskUserQuestion tool right now to ask me exactly one question: "Which color do you prefer?" with header
+  "Color" and options Red (description: warm), Green (description: calm), Blue (description: cool). Single select. Do
+  nothing else first.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which color do you prefer? → Green
+
+⏺ You picked Green (calm).
+
+✻ Cogitated for 1s · done 11:28 PM
+
+❯ Use the AskUserQuestion tool right now with exactly two questions in one call. Question 1: "Which size?" header
+  "Size", single select, options Small (desc: 8 inch), Medium (desc: 12 inch), Large (desc: 16 inch). Question 2:
+  "Which toppings?" header "Toppings", multiSelect true, options Cheese (desc: classic), Olives (desc: salty),
+  Mushrooms (desc: earthy). Do nothing else first.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Size ✔   Toppings ✔   Submit
+
+  Which toppings?
+    1. [ ] Cheese
+           classic
+    2. [ ] Olives
+           salty
+    3. [✔] Mushrooms
+           earthy
+  ❯ 4. [✔] Pineapple 3
+       Next
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Nvim · esc to cancel

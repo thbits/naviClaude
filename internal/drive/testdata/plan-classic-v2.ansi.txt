@@ -1,0 +1,49 @@
+  [38;5;109m⎿  /plan to preview[39m
+[38;5;153m▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+   [1mReady to code?[0m
+   [38;5;109mHere is Claude's plan:[39m
+
+  [38;5;102m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+[38;5;102m   [1;3;4m[39mPlan: create plan.txt[0m
+
+   [1mContext[0m
+
+   You asked for a file containing the word [38;5;153mplanned[39m. Nothing was explored, as requested.
+
+   Target: [38;5;153m/private/tmp/claude-501/s/0/scratchpad/probe/plan.txt[39m
+
+   [1mSteps[0m
+
+   1. Make sure the [38;5;153mprobe [39mdirectory exists (the Write tool creates missing parent directories).
+   2. Write [38;5;153mplanned [39mto [38;5;153mplan.txt[39m, replacing the file if it already exists (read it first in that case).
+   3. Read the file back.
+   4. Print [38;5;153mdone[39m.
+
+   [1mVerification[0m
+
+   The file's content is [38;5;153mplanned[39m.
+  [38;5;102m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  [38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m
+[38;5;153m   [39mWould you like to proceed?
+
+   [38;5;189m❯ [38;5;109m1. [38;5;189mYes, and use auto mode[39m
+     [38;5;109m2. [39mYes, manually approve edits
+     [38;5;109m3. Tell Claude what to change[39m
+        [38;5;109mshift+tab to approve with this feedback[39m
+
+   [38;5;109mctrl+g to edit in Nvim · ~/.claude/plans/mighty-hugging-map.md · esc to cancel[39m

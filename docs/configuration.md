@@ -48,6 +48,7 @@ keys:
   filter_idle: "i"
   preview_search: "S"
   usage: "U"
+  remote: "R"
   help: "?"
 
 sidebar_width: 30

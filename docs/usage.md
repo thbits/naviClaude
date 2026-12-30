@@ -32,16 +32,17 @@ naviclaude list [--json]                         # live sessions and their statu
 naviclaude wait <target> --until <state>         # block until a session is waiting/working/idle/done/any-attention
 naviclaude send <target> <text...> [--wait]      # type a prompt into a session and submit it
 naviclaude skill                                 # print the Claude Code skill for the commands above
+naviclaude remote [status|check|start|stop|devices|allow|remove] [--link]   # the Remote: is it open, open it, close it
 naviclaude --version                             # or -v
 ```
 
-More on these: [`open`](installation.md#run-as-a-floating-pane-tmux-38-recommended), [`focus`](notifications.md#clicking-a-banner), [`hooks`, `notify` and `sound`](notifications.md), [`list`, `wait`, `send` and `skill`](scripting.md).
+More on these: [`open`](installation.md#run-as-a-floating-pane-tmux-38-recommended), [`focus`](notifications.md#clicking-a-banner), [`hooks`, `notify` and `sound`](notifications.md), [`list`, `wait`, `send` and `skill`](scripting.md), [`remote`](remote.md#from-a-script).
 
 ## Title bar and footer
 
 The title bar shows live counts (`↻ 1 restoring · ● 2 working · ◎ 1 needs you · ◉ 1 done · ○ 3 idle`, zero counts left out, shortened to bare counts when narrow) and the current tmux session, plus a `filter: done` tag while a status filter is on.
 
-The footer lists the most useful keys for the current mode, dropping the less important ones when narrow, plus the version and `update available` when a newer release exists; `? more` opens the help overlay.
+The footer lists the most useful keys for the current mode, dropping the less important ones when narrow, plus the version and `update available` when a newer release exists; `? more` opens the help overlay. While the [remote](remote.md) is reachable from outside, `● tunnel open` stands left of the version, and stays when the hints no longer fit.
 
 Errors and notices briefly replace the hints.
 

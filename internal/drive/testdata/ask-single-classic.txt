@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+  ⎿  SessionStart:startup says: Hindsight is tracking the decisions, conventions and history of this repo
+       ↳ memory bank “company”
+
+❯ Run this exact shell command and nothing else: echo probe-one >
+  /private/tmp/claude-501/s/0/scratchpad/probe/b1.txt && ls
+  /private/tmp/claude-501/s/0/scratchpad/probe
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Run this exact shell command and
+     nothing else: e…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent created
+     `/private/tmp/claude-501/s/0/scratchpad/bench_liv…
+
+  Did not run 1 call
+  ⎿  $ echo probe-one > /private/tmp/claude-501/s/0/scratchpad/probe/b1.txt && ls
+     /private/tmp/claude-501/s/0/scratchpad/probe
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Use the WebFetch tool to fetch https://example.com and tell me the page title. Do not use any other tool.
+
+⏺ I can't fetch that page. WebFetch isn't among the tools available in this session, and loading it would mean using a
+  tool other than WebFetch, which you ruled out. I haven't retried the rejected echo command either.
+
+  If you want the title, I can ask a general-purpose agent to fetch https://example.com and report the title, or you can
+  enable WebFetch and I'll call it directly.
+
+✻ Cooked for 4s · done 11:27 PM
+
+❯ Use the AskUserQuestion tool right now to ask me exactly one question: "Which color do you prefer?" with header
+  "Color" and options Red (description: warm), Green (description: calm), Blue (description: cool). Single select. Do
+  nothing else first.
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Color
+
+  Which color do you prefer?
+  ❯ 1. Red
+       warm
+    2. Green
+       calm
+    3. Blue
+       cool
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

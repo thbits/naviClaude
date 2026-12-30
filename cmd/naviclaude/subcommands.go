@@ -34,8 +34,12 @@ func runSubcommand(args []string) (handled bool, code int) {
 		return true, runOpen(args[1:])
 	case "focus":
 		return true, runFocus(args[1:])
+	case "serve":
+		return true, runServe(args[1:])
 	case "list", "wait", "send", "skill":
 		return true, runScripting(args[0], args[1:])
+	case "remote":
+		return true, runRemote(args[1:])
 	}
 	return false, 0
 }

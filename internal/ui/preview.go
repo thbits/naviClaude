@@ -724,6 +724,9 @@ func modelLabel(id, family string) string {
 	return name + " " + strings.Join(post, ".")
 }
 
+// ModelLabel is the short model name the preview header shows, for showing it elsewhere.
+func ModelLabel(id, family string) string { return modelLabel(id, family) }
+
 // modelName is modelLabel, except that Claude on its own keeps its capitalized
 // family for another vendor's model reached through a gateway.
 func (m PreviewModel) modelName(id, family string) string {

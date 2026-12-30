@@ -55,6 +55,9 @@ const (
 
 	// ModeUsage shows a centered popup with each agent's account usage.
 	ModeUsage
+
+	// ModeRemote shows a centered popup with the QR code that opens naviClaude on a phone.
+	ModeRemote
 )
 
 // dirAction records which session-creation flow opened the directory picker, so
@@ -100,6 +103,8 @@ func (m Mode) String() string {
 		return "preview search"
 	case ModeUsage:
 		return "usage"
+	case ModeRemote:
+		return "remote"
 	default:
 		return "unknown"
 	}

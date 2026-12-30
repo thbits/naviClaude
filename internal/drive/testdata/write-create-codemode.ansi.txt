@@ -1,0 +1,49 @@
+ [91m▐[40m▛███▛█[39m[49m   [1mClaude Code [0m[38;5;109mv2.1.358[39m
+[91m▝▜[40m█████[49m█▀  [38;5;109mHaiku 5.5 with high effort · Claude Team[39m
+[38;5;109m [91m▝▝   ▝▝   [38;5;109m~/git/naviClaude[39m
+
+[38;5;223m⚠ Code Mode (experimental) is on[39m
+  [38;5;109m⎿  SessionStart:startup says: [38;5;32mHind[38;5;38ms[38;5;37might [38;5;109mis tracking the decisions, conventions and history of this repo[39m
+       [38;5;109m↳ memory bank “company”
+
+[48;5;59m❯ [38;5;189mCreate the file /private/tmp/claude-501/s/0/scratchpad/probe/w1.txt containing the single line: hello[39m
+[49m  [38;5;109m⎿  UserPromptSubmit says: [38;5;32mHind[38;5;38ms[38;5;37might [38;5;109m· goal: recall this repo's past decisions about “Create the file[39m
+     [38;5;109m/private/tmp/claude-501/s/626399…”[39m
+     [38;5;109m↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent created[39m
+     [38;5;109m`/private/tmp/claude-501/s/0/scratchpad/bench_liv…[39m
+
+  Writing w1.txt with "hello" and verifying contents [38;5;109m· 14s[39m
+  [38;5;109m⎿  Write(/private/tmp/claude-501/s/0/scratchpad/probe/w1.txt)[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;5;153m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ [1mCreate file[0m
+[1m[38;5;153m [0m[38;5;109m../../../../../private/tmp/claude-501/s/0/scratchpad/probe/w1.txt[39m
+
+[38;5;102m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  [2m[37m1 [0m[37mhello[39m
+[38;5;102m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ [39mDo you want to create [1mw1.txt[0m?
+ [38;5;189m❯ [38;5;109m1. [38;5;189mYes[39m
+   [38;5;109m2. [39mYes, and switch to [1maccept edits (auto-approve file edits and common file commands) [0mfor this session; Yes, and
+      always allow access to [1m/private/tmp/claude-501/s/0/scratchpad/probe [0mfor this session [1m(shift+tab)[0m
+   [38;5;109m3. [39mNo
+
+ [38;5;109mtab to amend · ctrl+x r to report unwanted prompt · esc to cancel[39m

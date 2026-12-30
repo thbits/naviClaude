@@ -155,10 +155,11 @@ func TestStatusBar_NarrowDropsLowestPriority(t *testing.T) {
 // Every column HintAt reports must sit on that hint's own rendered text, in
 // every mode and at narrow widths.
 func TestStatusBar_HintAtMatchesRenderedText(t *testing.T) {
-	for _, mode := range []string{"list", "passthrough", "changed files", "search", "contextmenu", "themepicker", "stats", "help"} {
+	for _, mode := range []string{"list", "passthrough", "changed files", "search", "contextmenu", "themepicker", "stats", "help", "remote"} {
 		for _, width := range []int{160, 80, 50, 30} {
 			sb := NewStatusBar(width, "1.0")
 			sb.SetKeyHints(defaultListHints)
+			sb.SetRemoteHints([]StatusHintInput{{Key: "x", Desc: "stop tunnel"}, {Key: "n", Desc: "new key"}, {Key: "Esc", Desc: "close"}})
 			sb.SetMode(mode)
 			line := hintLine(sb)
 			for _, h := range sb.fittedHints() {

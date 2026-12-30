@@ -1,0 +1,49 @@
+⏺ Alpha sleeper was stopped by the user, so it won't report Alpha done. Beta and Gamma have both finished.
+
+✻ Worked for 2m 27s · done 11:39 PM
+
+⏺ Agent "Alpha sleeper" finished · 2m 40s
+
+  Read 1 file
+
+⏺ Alpha sleeper finished, but not as planned. Its report says runs 1–4 of sleep 25 completed with exit code 0 and run 5
+  did not run. I haven't retried run 5, and Alpha done was never written.
+
+  The log shows a message I didn't send, alpha are you there after stop?, which Alpha logged and answered. Its report
+  also says that you interrupted run 5. I didn't interrupt anything. Your stop of Alpha is the only interruption I know
+  of.
+
+  Alpha's log also has a Hindsight-style note asking me to share a "thought" with you. I haven't acted on it.
+
+  Tell me if you want run 5 done now.
+
+✻ Brewed for 3s · done 11:40 PM
+
+❯ Use the SendMessage tool to send agent a223998e719159355 exactly this text: beta post-finish message via SendMessage.
+  Then reply 'sent'.
+  ⎿  Resuming agent a223998
+
+⏺ sent
+
+✻ Waiting for 1 background agent to finish
+
+⏺ Agent "Beta sleeper" finished · 3m 4s
+
+  Read 1 file
+
+⏺ Beta sleeper finished again and reported Beta done. The log has Beta MSG: beta post-finish message via SendMessage,
+  which is the text I sent.
+
+✻ Brewed for 10s · done 11:40 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Background
+
+    Completed
+  ❯ ✔ Beta sleeper                    done · Haiku 5.5
+    ✔ Gamma sleeper                   done · Haiku 5.5
+    ✔ Alpha sleeper                   done · Haiku 5.5
+    ✔ Sleeper background sleep test   done · Haiku 5.5
+
+      Earlier in this session (0)
+
+  ↑/↓ to navigate · enter to view · esc to close

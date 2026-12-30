@@ -1,0 +1,49 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+
+› From main
+❯ Run the shell command sleep 25 five times, each as its own shell call. If you receive any message, append it verbatim
+  as a line 'Beta MSG: <text>' to /private/tmp/claude-501/s/0/scratchpad/probe/multi.log and continue. At
+  the end reply 'Beta done'.
+
+  Running 1 shell command · 9s…
+  ⎿  $ sleep 25 (9s)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+· Kneading… (39s · ↓ 40.2k tokens)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────── Beta sleeper ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select · ctrl+x ctrl+k to stop all agents
+
+  ◯ main
+  ◯ general-purpose  Running sleep 25, pass 1/5                                                   39s · ↓ 40.5k tokens
+❯ ⏺ general-purpose  Running sleep 25, second of five                                             39s · ↓ 40.2k tokens
+  ◯ general-purpose  Running sleep 25, second of five                                             39s · ↓ 40.3k tokens

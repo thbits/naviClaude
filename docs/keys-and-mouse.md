@@ -45,6 +45,7 @@ Every key binding, mouse action and context menu item.
 | `D` | Detail popup (any key closes) |
 | `s` | Statistics popup (`Tab` cycles All time / This week / Today, any other key closes) |
 | `U` | Account usage popup (`r` refreshes, `Enter` logs in a logged-out agent, `Esc` closes) |
+| `R` | Remote: opens the tunnel and shows its QR code (`x` stops the tunnel, `d` lists the devices and signs them out, `c` copies the link, `h` checks the connection, `Esc` or `R` closes). See [Remote](remote.md) |
 | `T` | Theme picker: `j` / `k` preview themes live, `Enter` saves the theme to the config, `Esc` restores the previous one |
 | `?` | Help overlay (any key closes) |
 | `Esc` | Clear the preview search if one is on, else the status filter |
@@ -117,6 +118,8 @@ The detail popup moved from `d` to `D` when `d` became the done filter. A config
 | Drag the session list's right border | Resize the session list; the width is saved to `sidebar_width` on release |
 | Click a hint in the bottom bar | Run that key |
 | Click the usage in the title bar | Open the account usage popup |
+| Click `● tunnel open` in the bottom bar | Open the Remote popup |
+| Click **stop tunnel** or another key named in the Remote popup | Run it |
 | Click a menu item | Run it |
 | Click a picker row | Select it (click the selected row again to confirm) |
 | Click a filter tab in the statistics popup | Switch to that filter |

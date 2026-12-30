@@ -1,0 +1,48 @@
+❯ Run this exact shell command and nothing else: echo probe-two >
+  /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Run this exact shell command and
+     nothing else: e…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent reported starting a monitor for both runs
+     that would rerun a run if …
+
+  Did not run 1 call
+  ⎿  $ echo probe-two > /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Create the file /private/tmp/claude-501/s/0/scratchpad/probe/long.txt containing the numbers 1 to 90, one
+  per line (write it with the file write tool, not the shell).
+
+⏺ Write(/private/tmp/claude-501/s/0/scratchpad/probe/long.txt)
+  ⎿  Rejected write to /private/tmp/claude-501/s/0/scratchpad/probe/long.txt
+       1 1
+       2 2
+       3 3
+       4 4
+       5 5
+       6 6
+       7 7
+       8 8
+       9 9
+      10 10
+     … +80 lines
+
+❯ Write a 1500 word essay about the history of tea. Do not use tools.
+
+⏺ The Long Road of Tea: A History of the World's Most Drunk Beverage
+
+  Tea is the most widely consumed drink on earth after water, and its history is a record of how a single plant reshaped
+  religion, art, empire, and commerce. Its story begins in the mountains of southwestern China, passes through the
+  monasteries and palaces of imperial dynasties, crosses to Japan and Europe, and ends in the vast plantations of South
+  Asia and Africa. Tracing it means following tea through several cultures, each of which made it their own.
+
+  The plant itself, Camellia sinensis, is an evergreen shrub whose leaves, processed in different ways, yield green,
+  white, oolong, black, and dark teas. Botanists generally place its origin in the region where Yunnan, Sichuan, and
+  neighboring areas meet, and some evidence suggests that the leaves were chewed, cooked, or brewed as a medicinal plant
+  long before anyone thought of drinking them for pleasure. Chinese legend credits the mythical emperor Shennong, a
+  figure said to have ruled around 2700 BCE and to have studied herbs, with discovering tea when leaves from a nearby
+  bush drifted into a pot of boiling water. The story is charming and almost certainly invented, but it reflects a real
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

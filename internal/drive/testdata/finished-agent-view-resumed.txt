@@ -1,0 +1,50 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 5.5 with high effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+
+› From main
+❯ Run the shell command sleep 20 six times, each as its own separate shell call. After each sleep, append a line 'step
+  N' to /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log (N = 1..6). If you receive any message while
+  working, append the message text verbatim as a line 'MSG: <text>' to
+  /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log and continue. At the end report 'sleeper finished'.
+
+  Read 1 file, ran 1 shell command
+
+❯ probe message one via panel
+
+  Read 1 file, ran 4 shell commands
+
+› From main
+❯ probe message two via SendMessage
+
+  Read 1 file, ran 1 shell command
+
+⏺ sleeper finished
+
+  The log at /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log now reads, in order: step 1, step 2, MSG:
+  probe message one via panel, step 3, step 4, step 5, MSG: probe message two via SendMessage, step 6.
+
+  Each sleep 20 ran as its own shell call, and each step line was appended after its sleep. I logged both mid-turn
+  messages verbatim as MSG lines.
+
+  Two hook notes came back with the tool results, both about Hindsight thoughts #90 and #91 on subagent model routing.
+  Neither applies to this task, since I launched no subagents, so: all clear.
+
+❯ probe message three to finished agent: append this message to the log as before and reply ok
+
+  Read 1 file, ran 1 shell command
+
+⏺ ok
+
+  The third message is appended to /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log verbatim, as a MSG
+  line after step 6. No sleep was run for it.
+
+──────────────────────────────────────────────────────────────────────────────────────── Sleeper background sleep test ─
+❯ Message @general-purpose…
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ↓ to manage
+
+  ◯ main
+  ⏺ general-purpose  Appending step 6 to sub1.log                                              2m 52s · ↓ 44.6k tokens

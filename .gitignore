@@ -20,6 +20,7 @@ Thumbs.db
 .worktrees/
 
 # Claude Code / dev tooling
+.impeccable/review/
 .agents/
 .claude/
 skills-lock.json

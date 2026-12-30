@@ -35,10 +35,16 @@ func loadChangedFilesCmd(h harness.Harness, sess *session.Session) tea.Cmd {
 		}
 		// Stamp before reading so an append landing mid-load triggers another refresh.
 		mtime := cf.ChangeStamp(sess)
-		files, _ := cf.LoadChangedFiles(sess)
-		applyGitCounts(files, session.GitDiffStats(sess.CWD))
-		return changedFilesMsg{sessionID: sess.ID, files: files, mtime: mtime}
+		return changedFilesMsg{sessionID: sess.ID, files: ChangedFiles(cf, sess), mtime: mtime}
 	}
+}
+
+// ChangedFiles is the list the changed-files panel shows for sess: the files its transcript
+// says it edited, with live git diff counts where there are any.
+func ChangedFiles(cf harness.ChangedFilesProvider, sess *session.Session) []session.ChangedFile {
+	files, _ := cf.LoadChangedFiles(sess)
+	applyGitCounts(files, session.GitDiffStats(sess.CWD))
+	return files
 }
 
 // applyGitCounts overlays live git diff counts onto the transcript-derived list;

@@ -89,6 +89,15 @@ func (a *SessionActivity) Background() Background {
 	return bg
 }
 
+// RowBackground is the background work a session's row shows, and whether it shows any.
+func (a *SessionActivity) RowBackground() (Background, bool) {
+	bg := a.Background()
+	if bg.Busy() {
+		bg.Thinking = a.Tool == "" && !a.TurnEnded
+	}
+	return bg, bg.Busy() || bg.Ultracode
+}
+
 // Background counts the subagents and background shells a session has running.
 type Background struct {
 	Agents         int

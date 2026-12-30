@@ -1,0 +1,49 @@
+  Origins in the Ethiopian Highlands
+
+  The plant itself is native to the forests of the Ethiopian highlands and to parts of what are now South Sudan and
+  Kenya. Two species dominate the modern trade. Coffea arabica accounts for most of the world's production and is prized
+  for its smoother, more aromatic flavor. Coffea canephora, usually sold as robusta, is hardier and higher in caffeine,
+  with a sharper, more bitter taste. Wild arabica grew in the understory of montane forests, where it developed as a
+  shrub that could thrive in shade and at altitude.
+
+  The best-known origin story is the legend of Kaldi, an Ethiopian goatherd who noticed his animals becoming unusually
+  energetic after eating the red berries of a certain shrub. Kaldi reportedly tried the berries himself and felt the
+  same lift. The tale appears in later written sources, most notably a 17th-century account by the Maronite scholar
+  Antoine Faustus Nairon, and it is almost certainly embellished. Historians cannot confirm it, but it captures
+  something true: people in the region learned early that the berries and leaves of this plant produced alertness and
+  energy, and they used them accordingly.
+
+  Evidence for early use is more concrete. Oromo and other communities in the region reportedly chewed coffee cherries,
+  sometimes mixed with fat, as a food and a stimulant on long journeys. Others made a drink from the dried husks, known
+  as qishr, that is still prepared in parts of Yemen and Ethiopia. Roasting and brewing the bean as we understand it
+  seems to have developed later, probably after the plant crossed the Red Sea.
+
+  The Arabian Turn
+
+  By around the 15th century, coffee was being cultivated in Yemen, where it became central to relig
+
+∷ Interrupted · What should Claude do instead?
+
+❯ Use ToolSearch to find the "claude.ai Claude Docs" guide tool, then call it with items ["topic.index"]. Do nothing
+  else.
+
+⏺ Calling Claude Docs…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ Claude Docs — Guide Tool: (MCP)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ items: ["topic.index"]
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ About the Claude Docs — Guide Tool:
+ │ Docs guides: topic.instructions repeats the server instructions. Read it only if your client dropped them. Also
+ │ topic.<name>, refusal.<code>. After a doc's birth → ["topic.index"]. How to share, export or find a doc;…
+ (ctrl+o to expand description)
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for Claude Docs — Guide commands in /Users/user/git/naviClaude
+   3. No
+
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+───────────────────────────────────────────────────────────────────────────────────────────────── create-plan-txt-file ─

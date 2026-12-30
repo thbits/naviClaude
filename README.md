@@ -21,6 +21,7 @@ it layers on top of your existing tmux setup instead of replacing it.
 - **Alerts** -- a sound, a tmux window marker and an optional desktop banner, even while naviClaude is closed
 - **Restore after restart** -- after a reboot or tmux restart, the first launch resumes the sessions that were running
 - **Scripting** -- list, wait on and prompt sessions from scripts or other agent sessions
+- **Remote** -- `R` shows a QR code that opens the same sessions on your phone, through a tunnel you can stop at any time
 
 The full list is in [Features](docs/features.md).
 
@@ -85,6 +86,7 @@ For mouse support, set `set -g mouse on` in your tmux config.
 | `n` | New session |
 | `F` | Changed files |
 | `U` | Account usage, and logging in |
+| `R` | Remote: naviClaude on your phone (QR code; `x` there stops the tunnel) |
 | `K` | Kill the session (asks first) |
 | `?` | Help |
 | `q` | Quit |
@@ -125,6 +127,7 @@ naviclaude send %185 --wait -- "run the tests and fix what fails"
 | [Notifications](docs/notifications.md) | Hooks, sounds, window markers, desktop banners |
 | [Codex and Pi](docs/codex-and-pi.md) | What each agent needs, their hooks, and what is left out |
 | [Scripting](docs/scripting.md) | `list`, `wait`, `send` and the Claude Code skill |
+| [Remote](docs/remote.md) | The QR code, what the tunnel exposes, how it is protected, how to stop it |
 
 ## License
 

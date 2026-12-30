@@ -78,6 +78,11 @@ func (c *Client) ListClients() ([]ClientInfo, error) {
 	return parseClients(string(out)), nil
 }
 
+// ShowPane makes client show target: its tmux session, window and pane.
+func (c *Client) ShowPane(client, target string) error {
+	return runReporting("switch-client", "-c", client, "-t", target)
+}
+
 func parseClients(out string) []ClientInfo {
 	var clients []ClientInfo
 	for _, line := range strings.Split(out, "\n") {

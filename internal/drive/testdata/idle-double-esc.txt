@@ -1,0 +1,50 @@
+▝▜██████▀  Haiku 5.5 with medium effort · Claude Team
+ ▝▝   ▝▝   ~/git/naviClaude
+
+⚠ Code Mode (experimental) is on
+  ⎿  SessionStart:startup says: Hindsight is tracking the decisions, conventions and history of this repo
+       ↳ memory bank “company”
+
+❯ Run this exact shell command and nothing else: echo probe-two >
+  /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+  ⎿  UserPromptSubmit says: Hindsight · goal: recall this repo's past decisions about “Run this exact shell command and
+     nothing else: e…”
+     ↳ - REF-ID: conversation:00000000-0000-0000-0000-000000000000 — The agent reported starting a monitor for both runs
+     that would rerun a run if …
+
+  Did not run 1 call
+  ⎿  $ echo probe-two > /private/tmp/claude-501/s/0/scratchpad/probe/d1.txt
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Create the file /private/tmp/claude-501/s/0/scratchpad/probe/long.txt containing the numbers 1 to 90, one
+  per line (write it with the file write tool, not the shell).
+
+⏺ Write(/private/tmp/claude-501/s/0/scratchpad/probe/long.txt)
+  ⎿  Rejected write to /private/tmp/claude-501/s/0/scratchpad/probe/long.txt
+       1 1
+       2 2
+       3 3
+       4 4
+       5 5
+       6 6
+       7 7
+       8 8
+       9 9
+      10 10
+     … +80 lines
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    Run this exact shell command and nothing else: echo probe-two > /private/tmp/claude-501/s/0/scratc…
+    No code changes
+
+    Create the file /private/tmp/claude-501/s/0/scratchpad/probe/long.txt containing the numbers 1 to …
+    No code changes
+
+  ❯ (current)
+
+
+
+  ↑/↓ to navigate · enter to continue · esc to cancel

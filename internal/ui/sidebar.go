@@ -70,6 +70,7 @@ type SidebarModel struct {
 	collapsed         map[string]bool
 	savedCollapsed    map[string]bool // snapshot before search expand-all
 	userToggled       map[string]bool // tracks groups the user has manually toggled
+	heldCollapse      map[string]bool // groups another instance collapsed around the selected row
 	searchActive      bool            // when true, skip auto-collapse in rebuildGroups
 	ConfirmKillTarget string          // tmux target of session pending kill confirmation
 	vp                viewport.Model
@@ -499,6 +500,8 @@ func (m *SidebarModel) rebuildGroups() {
 		return
 	}
 
+	m.releaseHeld()
+
 	// Always collapse Closed group by default (unless user toggled it open).
 	if !m.userToggled[ClosedGroupName] {
 		m.collapsed[ClosedGroupName] = true
@@ -563,8 +566,7 @@ func (m *SidebarModel) rebuildFlatItems() {
 		if !m.groupCollapsed(g.Name) {
 			// Sessions sort by section, so the ends differ when there are several;
 			// a filter already says what the rows are.
-			labeled := !filtering && g.Name != ClosedGroupName && len(sessions) > 0 &&
-				m.sections[sessions[0]] != m.sections[sessions[len(sessions)-1]]
+			labeled := !filtering && m.sectioned(g.Name, sessions)
 			for i, s := range sessions {
 				sec := m.sections[s]
 				m.flatItems = append(m.flatItems, flatItem{
@@ -868,6 +870,7 @@ func (m *SidebarModel) ToggleGroupAtCursor() {
 	}
 	m.collapsed[item.groupName] = !m.collapsed[item.groupName]
 	m.userToggled[item.groupName] = true // user explicitly toggled
+	delete(m.heldCollapse, item.groupName)
 	m.rebuildFlatItems()
 	m.clampCursor()
 	// Re-anchor the tracked selection to wherever the cursor landed; otherwise
@@ -945,6 +948,7 @@ func (m *SidebarModel) SelectByTarget(target string) bool {
 // ExpandGroup expands the named group (e.g. to show a new session in it) and
 // marks it user-toggled so auto-collapse leaves it open.
 func (m *SidebarModel) ExpandGroup(name string) {
+	delete(m.heldCollapse, name)
 	if name == "" || !m.collapsed[name] {
 		return
 	}
@@ -959,7 +963,7 @@ func (m *SidebarModel) ExpandGroup(name string) {
 func (m *SidebarModel) ToggledGroups() map[string]bool {
 	out := make(map[string]bool, len(m.userToggled))
 	for name := range m.userToggled {
-		out[name] = m.collapsed[name]
+		out[name] = m.collapsed[name] || m.heldCollapse[name]
 	}
 	return out
 }
@@ -1302,12 +1306,7 @@ func (m SidebarModel) renderSessionItem(s *session.Session, isCursor, hovered bo
 		relTime = styles.IconPin + " " + relTime
 	}
 
-	displayName := sessionTitle(s)
-	if displayName == "" && len(s.ID) >= 8 {
-		displayName = s.ID[:8]
-	} else if displayName == "" {
-		displayName = "unknown"
-	}
+	displayName := rowTitle(s)
 
 	// Truncate display name if needed. Rune/display-width aware so multibyte
 	// names are never split mid-rune; an ellipsis marks the cut.
@@ -1566,6 +1565,17 @@ func sessionTitle(s *session.Session) string {
 		return s.Slug
 	}
 	return shortPath(s.CWD, s.ProjectName)
+}
+
+// rowTitle is the name on a session's row: its title, else the start of its ID.
+func rowTitle(s *session.Session) string {
+	if t := sessionTitle(s); t != "" {
+		return t
+	}
+	if len(s.ID) >= 8 {
+		return s.ID[:8]
+	}
+	return "unknown"
 }
 
 func shortPath(cwd, projectName string) string {

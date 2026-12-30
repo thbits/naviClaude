@@ -1,0 +1,48 @@
+  Read 1 file
+
+⏺ Beta sleeper finished again and reported Beta done. The log has Beta MSG: beta post-finish message via SendMessage,
+  which is the text I sent.
+
+✻ Brewed for 10s · done 11:40 PM
+
+❯ /tasks
+  ⎿  Viewing agent
+
+⏺ Agent "Gamma sleeper" finished · 3m 48s
+
+  Read 1 file
+
+⏺ Gamma sleeper finished and reported Gamma done. multi.log has Gamma MSG: gamma post-finish via tasks dialog, which I
+  didn't send. It likely came from the /tasks dialog you opened, but I can't confirm that.
+
+  ▎ Hindsight thought #97 — keep-awake and sleep behaviour; all clear: this doesn't affect the agents here.
+
+✻ Cogitated for 3s · done 11:41 PM
+
+❯ Launch one general-purpose subagent in the background (do not await it) with description "Delta sleeper" and task:
+  "Run the shell command sleep 25 four times, each as its own shell call. If you receive any message, append it
+  verbatim as a line 'Delta MSG: <text>' to /private/tmp/claude-501/s/0/scratchpad/probe/multi.log and
+  continue. At the end reply 'Delta done'." Then, right after starting it, run this exact shell command yourself: sleep
+  45 && echo main-done-2
+
+  Launching Delta sleeper in background, then running sleep 45 myself · 16s
+  ⎿  $ sleep 45 && echo main-done-2 (15s)
+     (ctrl+b twice to run in background)
+
+✶ Elucidating… (19s · ↓ 498 tokens)
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Background
+  1 background agent
+
+    Background agents
+  ❯ ⏺ Delta sleeper                   running · Haiku 5.5
+
+    Completed
+    ✔ Beta sleeper                    done · Haiku 5.5
+    ✔ Gamma sleeper                   done · Haiku 5.5
+    ✔ Alpha sleeper                   done · Haiku 5.5
+    ✔ Sleeper background sleep test   done · Haiku 5.5
+
+      Earlier in this session (0)
+
+  ↑/↓ to navigate · x to stop · f to foreground · enter to view · esc to close

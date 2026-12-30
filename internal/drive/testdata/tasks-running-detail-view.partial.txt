@@ -1,0 +1,13 @@
+(bottom 12 lines only; opened with /tasks then Enter on a RUNNING agent: a detail dialog, not a transcript)
+
+  Progress
+    Bash(sleep 25)
+    Bash(sleep 25)
+  › Bash(sleep 25)
+
+  Prompt
+  Run the shell command sleep 25 four times, each as its own shell call. If you receive any message, append it
+  verbatim as a line 'Delta MSG: <text>' to /private/tmp/claude-501/s/0/scratchpad/probe/multi.log and
+  continue. At the end reply 'Delta done'.
+
+  ← to go back · x to stop · f to foreground · enter/space to close · esc to close

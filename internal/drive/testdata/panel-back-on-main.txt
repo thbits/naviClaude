@@ -1,0 +1,49 @@
+  ⎿  Rejected update to /private/tmp/claude-501/s/0/scratchpad/probe/w1.txt
+      1 -hello
+      1 +farewell
+
+❯ Run this exact shell command and nothing else: sleep 60 && echo finished-sleep
+
+  No result recorded for 1 call
+  ⎿  $ sleep 60 && echo finished-sleep
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Launch one general-purpose subagent in the background, named sleeper, with this task: "Run the shell command sleep 20
+  six times, each as its own separate shell call. After each sleep, append a line 'step N' to
+  /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log (N = 1..6). If you receive any message while
+  working, append the message text verbatim as a line 'MSG: <text>' to
+  /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log and continue. At the end report 'sleeper finished'."
+  Do not wait for it; reply 'launched' as soon as it starts.
+
+⏺ The Agent tool has no name or run_in_background parameter, so I'll start the call without awaiting it and check that
+  it's running.
+
+⏺ Agent(Sleeper background sleep test)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+⏺ launched
+
+  The sleeper subagent is running. Two things differ from your request:
+
+  - Name: the Agent tool has no name parameter, so it's labelled only by its description, "Sleeper background sleep
+    test".
+  - Model: it resolved to claude-haiku-5-5. I didn't set a model, so the default routing chose it. Your CLAUDE.md says
+    Opus is the default for subagents, so tell me if you want it re-run on Opus.
+
+  It will append step 1 through step 6 to /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log. I'll report
+  when it finishes.
+
+  Also, the edit from hello to farewell was declined, so w1.txt still says hello.
+
+  ▎ Hindsight thought #78 — Read-then-Edit for file changes; all clear: I didn't make that edit again, so nothing
+  ▎ changed.
+
+✻ Waiting for 1 background agent to finish
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑/↓ to select
+
+❯ ⏺ main
+  ◯ general-purpose  Running sleep 20 for step 3                                               1m 30s · ↓ 42.3k tokens

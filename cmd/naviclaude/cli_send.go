@@ -72,6 +72,33 @@ func listedWaiting(src agentSource) func(agentInfo) (string, bool, error) {
 	}
 }
 
+// submitPrompt pastes text into ref's pane and presses Enter, unless a dialog opened meanwhile.
+func submitPrompt(d sendDeps, ref agentInfo, text string, force bool) error {
+	pane := ref.PaneID
+	if pane == "" {
+		pane = ref.Target
+	}
+	if err := d.typer.PasteText(pane, text); err != nil {
+		return err
+	}
+	d.clk.Sleep(submitDelay)
+	if !force {
+		check := d.waitingNow
+		if check == nil {
+			check = listedWaiting(d.src)
+		}
+		// A dialog that opened since the first check would be approved by Enter.
+		reason, waiting, err := check(ref)
+		if err != nil {
+			return fmt.Errorf("not submitting: re-check %s: %w; the text is pasted but not sent", ref.Name, err)
+		}
+		if waiting {
+			return fmt.Errorf("not submitting: %s started waiting (%s) after the paste; the text is left in its input", ref.Name, reason)
+		}
+	}
+	return d.typer.SendKeys(pane, "Enter")
+}
+
 // sendMain is runSend with its dependencies injected.
 func sendMain(args []string, deps func() sendDeps) int {
 	fs := flag.NewFlagSet("naviclaude send", flag.ContinueOnError)
@@ -138,32 +165,7 @@ func sendMain(args []string, deps func() sendDeps) int {
 		fmt.Fprintf(os.Stderr, "naviclaude send: refusing: %s %s (use --force to send anyway)\n", ref.Name, why)
 		return exitUsage
 	}
-	pane := ref.PaneID
-	if pane == "" {
-		pane = ref.Target
-	}
-	if err := d.typer.PasteText(pane, text); err != nil {
-		fmt.Fprintln(os.Stderr, "naviclaude send:", err)
-		return exitUsage
-	}
-	d.clk.Sleep(submitDelay)
-	if !*force {
-		check := d.waitingNow
-		if check == nil {
-			check = listedWaiting(d.src)
-		}
-		// A dialog that opened since the first check would be approved by Enter.
-		reason, waiting, err := check(ref)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "naviclaude send: not submitting: re-check %s: %v; the text is pasted but not sent\n", ref.Name, err)
-			return exitUsage
-		}
-		if waiting {
-			fmt.Fprintf(os.Stderr, "naviclaude send: not submitting: %s started waiting (%s) after the paste; the text is left in its input\n", ref.Name, reason)
-			return exitUsage
-		}
-	}
-	if err := d.typer.SendKeys(pane, "Enter"); err != nil {
+	if err := submitPrompt(d, ref, text, *force); err != nil {
 		fmt.Fprintln(os.Stderr, "naviclaude send:", err)
 		return exitUsage
 	}

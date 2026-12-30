@@ -1,0 +1,50 @@
+  - Model: it resolved to claude-haiku-5-5. I didn't set a model, so the default routing chose it. Your CLAUDE.md says
+    Opus is the default for subagents, so tell me if you want it re-run on Opus.
+
+  It will append step 1 through step 6 to /private/tmp/claude-501/s/0/scratchpad/probe/sub1.log. I'll report
+  when it finishes.
+
+  Also, the edit from hello to farewell was declined, so w1.txt still says hello.
+
+  ▎ Hindsight thought #78 — Read-then-Edit for file changes; all clear: I didn't make that edit again, so nothing
+  ▎ changed.
+
+✻ Waiting for 1 background agent to finish
+
+❯ Use the SendMessage tool to send agent a626a1c79bc52c34c exactly this text: probe message two via SendMessage. Then
+  reply 'sent'.
+  ⎿  Message queued for delivery to a626a1c79bc52c34c at its next tool round. Sending this moved nothing it is
+     running to the background just now, so the message waits for that round unless something moves sooner. If it
+     finishes first, it is resumed with the message and notifies again, so wait for that notification before
+     resending.
+
+⏺ sent
+
+✻ Waiting for 1 background agent to finish
+
+⏺ Agent "Sleeper background sleep test" finished · 2m 16s
+
+  Read 1 file
+
+⏺ The sleeper finished, and the log matches its report. sub1.log has step 1, step 2, MSG: probe message one via panel,
+  step 3, step 4, step 5, MSG: probe message two via SendMessage, step 6, in that order.
+
+  Both messages reached it mid-run: the "probe message two via SendMessage" text I sent appears verbatim in the log. The
+  earlier "probe message one via panel" line came from a message I didn't send, and I haven't checked where it came
+  from.
+
+  The model was claude-haiku-5-5, which came from default routing and not from anything I set. Tell me if you want it
+  re-run on Opus.
+
+  ▎ Hindsight thought #92 — SendMessage can reach an agent by name; all clear: I sent by agent ID and it was delivered.
+
+✻ Cogitated for 2m 36s · done 11:36 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Background
+
+    Completed
+  ❯ ✔ Sleeper background sleep test   done · Haiku 5.5
+
+      Earlier in this session (0)
+
+  ↑/↓ to navigate · enter to view · esc to close

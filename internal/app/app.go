@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +22,7 @@ import (
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/preview"
+	"github.com/thbits/naviClaude/internal/remote"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/styles"
 	"github.com/thbits/naviClaude/internal/tmux"
@@ -182,6 +182,7 @@ type Model struct {
 	dirPicker    ui.DirPickerModel
 	resumePicker ui.SessionPickerModel
 	usagePopup   ui.UsageModel
+	remotePopup  ui.RemoteModel
 
 	// Backend services
 	tmuxClient    *tmux.Client
@@ -249,6 +250,26 @@ type Model struct {
 	usageClaim   func(string, time.Time) bool // test override; nil means usage.Claim
 	usageShown   []ui.UsageAgent              // what the title bar shows, as of usageShownAt
 	usageShownAt time.Time
+
+	// Phone connection (see handle_remote.go)
+	remote          remoteAPI          // nil until it can be built
+	remoteStatus    remote.Status      // as last seen
+	remoteLink      string             // the sign-in link while it is open
+	remoteBusy      bool               // it is being opened or closed
+	remoteQuit      bool               // quit as soon as that has ended
+	remoteRun       int                // numbers that work, so a result given up on is dropped
+	remoteCancel    context.CancelFunc // gives up on opening it
+	remoteSteps     chan string        // the steps of opening it
+	remoteChecking  bool               // a look at it is running
+	remoteCheckAt   time.Time          // when the last one started
+	remoteLooked    bool               // the first look is over, after which nothing is reopened by itself
+	remoteDevices   map[string]bool    // who may sign in, as last seen; nil before the first look
+	remoteAsking    bool               // a look at who asks to sign in runs
+	remoteAccessAt  time.Time          // when the last one started
+	remoteAccessErr string             // what it failed with, said once
+	remoteAsked     string             // the device the popup asks about, and since when
+	remoteAskedAt   time.Time
+	remoteTold      string // the asking device the user was told of
 
 	background backgroundMsg // session ID -> running subagents and shells
 
@@ -356,6 +377,7 @@ func New(version string) Model {
 		dirPicker:    ui.NewDirPicker(),
 		resumePicker: ui.NewSessionPicker(),
 		usagePopup:   ui.NewUsage(),
+		remotePopup:  ui.NewRemote(),
 		usageAgents:  newUsageAgents(registry),
 
 		// Backend
@@ -419,6 +441,10 @@ func New(version string) Model {
 	m.lineNumbersOn = cfg.LineNumbers
 	m.viewState.SetPolicy(session.LayoutPolicy{Replace: cfg.MultiInstance == "replace", FirstWins: cfg.MultiInstanceWinner == "first"})
 	m.showLayout(m.viewState.Get())
+
+	if mgr, err := remote.Default(); err == nil {
+		m.remote = mgr
+	}
 
 	if cfg.RestoreSessions {
 		m.liveState = session.NewLiveStateStore("")
@@ -579,13 +605,40 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, cmd)
 		}
 		cmds = append(cmds, m.backgroundCmd())
+		m.followViewState()
 		if cmd := m.appearanceCmd(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 		if cmd := m.usageTickCmd(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		if cmd := m.remoteTickCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		if cmd := m.remoteAccessCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		return m, tea.Batch(cmds...)
+
+	case remoteStatusMsg:
+		cmd := m.onRemoteStatus(msg)
+		return m, cmd
+
+	case remoteAccessMsg:
+		m.onRemoteAccess(msg)
+		return m, nil
+
+	case remoteCheckMsg:
+		m.onRemoteCheck(msg)
+		return m, nil
+
+	case remoteStepMsg:
+		cmd := m.onRemoteStep(msg)
+		return m, cmd
+
+	case remoteDoneMsg:
+		cmd := m.onRemoteDone(msg)
+		return m, cmd
 
 	case usageReadMsg:
 		cmd := m.onUsageRead(msg)
@@ -909,7 +962,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			_ = m.tmuxClient.SwitchClient(pane)
 			_ = m.tmuxClient.SelectPane(pane)
-			return m, tea.Quit
+			cmd := m.quitCmd()
+			return m, cmd
 		}
 		// Enter-style resume: focus a placeholder carrying the closed session's
 		// metadata; the next refresh swaps in the detected session.
@@ -1172,6 +1226,10 @@ func (m Model) View() string {
 		screen = ui.PlaceOverlay(screen, m.usagePopup.View())
 	}
 
+	if m.remotePopup.IsVisible() {
+		screen = ui.PlaceOverlay(screen, m.remoteView())
+	}
+
 	if m.themePicker.IsVisible() {
 		screen = ui.PlaceOverlay(screen, m.themePicker.View())
 	}
@@ -1218,7 +1276,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if key == KeyCtrlC && m.mode != ModePassthrough {
 		m.persistViewState()
 		m.restorePreviewedPane()
-		return m, tea.Quit
+		cmd := m.quitCmd()
+		return m, cmd
 	}
 
 	// A count only prefixes a list key.
@@ -1248,6 +1307,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleStatsKey(msg)
 	case ModeUsage:
 		return m.handleUsageKey(msg)
+	case ModeRemote:
+		return m.handleRemoteKey(msg)
 	case ModeThemePicker:
 		return m.handleThemePickerKey(msg)
 	case ModeNameInput:
@@ -1320,7 +1381,8 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case m.keys.Quit:
 		m.persistViewState()
 		m.restorePreviewedPane()
-		return m, tea.Quit
+		cmd := m.quitCmd()
+		return m, cmd
 
 	case m.keys.Help:
 		m.help.Toggle()
@@ -1421,6 +1483,10 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case m.keys.Usage:
 		cmd := m.openUsage()
+		return m, cmd
+
+	case m.keys.Remote:
+		cmd := m.openRemote()
 		return m, cmd
 
 	case m.keys.ToggleChanged:
@@ -1556,7 +1622,8 @@ func (m Model) handleChangedFilesKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// The quit key still quits from the focused panel (matches list mode).
 		m.persistViewState()
 		m.restorePreviewedPane()
-		return m, tea.Quit
+		cmd := m.quitCmd()
+		return m, cmd
 
 	case m.keys.ToggleChanged:
 		// Collapse the panel entirely and return to the session list.
@@ -1900,26 +1967,21 @@ func (m Model) switchAway(target string) (tea.Model, tea.Cmd) {
 	m.restorePreviewedPane()
 	_ = m.tmuxClient.SwitchClient(target)
 	_ = m.tmuxClient.SelectPane(target)
-	return m, tea.Quit
+	cmd := m.quitCmd()
+	return m, cmd
 }
 
 // openInEditor opens sess's folder in the editor. A GUI editor just launches; a
 // terminal one gets a new window in the session's tmux session (naviClaude's own
 // for a closed one), and the client switches there.
 func (m Model) openInEditor(sess *session.Session) (tea.Model, tea.Cmd) {
-	if err := checkDir(sess.CWD); err != nil {
+	gui, shell, err := EditorCommand(m.cfg.Editor, sess.CWD)
+	if err != nil {
 		m.statusbar.SetError(err.Error())
 		return m, nil
 	}
-	fields := resolveEditorFields(m.cfg.Editor)
-	if isGUIEditor(fields[0]) {
-		cmd := exec.Command(fields[0], append(fields[1:], sess.CWD)...)
-		cmd.Dir = sess.CWD
-		return m, func() tea.Msg { return editorDoneMsg{err: cmd.Run()} }
-	}
-	quoted := make([]string, 0, len(fields)+1)
-	for _, f := range append(fields, sess.CWD) {
-		quoted = append(quoted, tmux.ShellQuote(f))
+	if gui != nil {
+		return m, func() tea.Msg { return editorDoneMsg{err: gui.Run()} }
 	}
 	tmuxSession := sess.TmuxSession
 	if sess.Status == session.StatusClosed || tmuxSession == "" {
@@ -1932,7 +1994,7 @@ func (m Model) openInEditor(sess *session.Session) (tea.Model, tea.Cmd) {
 	target, err := m.tmuxClient.NewWindowPrint(tmux.NewWindowOptions{
 		Target:  tmuxSession + ":",
 		Name:    sess.ProjectName,
-		Command: fmt.Sprintf("cd %s && %s", tmux.ShellQuote(sess.CWD), strings.Join(quoted, " ")),
+		Command: shell,
 	})
 	if err != nil {
 		m.statusbar.SetError("open in editor: " + err.Error())
@@ -1941,8 +2003,26 @@ func (m Model) openInEditor(sess *session.Session) (tea.Model, tea.Cmd) {
 	return m.switchAway(target)
 }
 
-// openFolder reveals dir in the desktop file manager.
-func openFolder(dir string) error {
+// EditorCommand opens dir in the configured editor: gui for one with its own window,
+// otherwise the shell line to run in a tmux window.
+func EditorCommand(editor, dir string) (gui *exec.Cmd, shell string, err error) {
+	if err := checkDir(dir); err != nil {
+		return nil, "", err
+	}
+	args := append(resolveEditorFields(editor), dir)
+	if isGUIEditor(args[0]) {
+		gui = exec.Command(args[0], args[1:]...)
+		gui.Dir = dir
+		return gui, "", nil
+	}
+	for i, a := range args {
+		args[i] = tmux.ShellQuote(a)
+	}
+	return nil, "cd " + tmux.ShellQuote(dir) + " && " + strings.Join(args, " "), nil
+}
+
+// OpenFolder reveals dir in the desktop file manager.
+func OpenFolder(dir string) error {
 	if err := checkDir(dir); err != nil {
 		return err
 	}
@@ -2495,7 +2575,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 	case "open_folder":
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
-		if err := openFolder(sess.CWD); err != nil {
+		if err := OpenFolder(sess.CWD); err != nil {
 			m.statusbar.SetError(err.Error())
 		}
 		return m, nil
@@ -3118,6 +3198,7 @@ func (m *Model) resizeComponents() {
 	m.detail.SetSize(m.width, m.height)
 	m.statsModel.SetSize(m.width, m.height)
 	m.usagePopup.SetSize(m.width, m.height)
+	m.remotePopup.SetSize(m.width, m.height)
 	m.themePicker.SetSize(m.width, m.height)
 	m.dirPicker.SetSize(m.width, m.height)
 	m.resumePicker.SetSize(m.width, m.height)
@@ -3469,6 +3550,8 @@ func (m *Model) dismissInputs() {
 		cancel(m.handleStatsKey)
 	case ModeUsage:
 		cancel(m.handleUsageKey)
+	case ModeRemote:
+		cancel(m.handleRemoteKey)
 	case ModeThemePicker:
 		cancel(m.handleThemePickerKey)
 	case ModeNameInput:
@@ -3690,21 +3773,36 @@ func (m Model) persistViewState() {
 	if m.viewState == nil {
 		return
 	}
-	groups := m.sidebar.ToggledGroups()
-	if !m.cfg.RememberGroupState {
-		// The saved groups were never loaded, so their absence is not a change.
-		all := m.viewState.Get().CollapsedGroups
-		if all == nil {
-			all = make(map[string]bool)
-		}
-		maps.Copy(all, groups)
-		groups = all
-	}
-	vs := session.ViewState{CollapsedGroups: groups, GroupOrder: m.sidebar.GroupOrder(), Pinned: m.sidebar.Pinned(), PinnedGroups: m.sidebar.PinnedGroups()}
+	vs := m.layoutState()
 	if sel := m.sidebar.SelectedSession(); sel != nil {
 		vs.LastSessionID = sel.Key()
 	}
 	_ = m.viewState.Save(vs)
+}
+
+// layoutState is the pins, group order and toggled groups as the list shows them now.
+func (m Model) layoutState() session.ViewState {
+	var unseeded map[string]bool
+	if !m.cfg.RememberGroupState {
+		// The saved groups were never loaded, so their absence is not a change.
+		if unseeded = m.viewState.Get().CollapsedGroups; unseeded == nil {
+			unseeded = make(map[string]bool)
+		}
+	}
+	return m.sidebar.Layout(unseeded)
+}
+
+// followViewState saves group toggles as they happen and takes over the groups, pins and group
+// order another naviClaude or the web page changed, so instances open together stay in step.
+func (m *Model) followViewState() {
+	// A search opens every group and a drag is mid-change: neither is the layout to share.
+	if m.viewState == nil || m.search.IsActive() || m.rowDrag != nil {
+		return
+	}
+	mine := m.layoutState()
+	if merged, changed, err := m.viewState.Sync(mine); err == nil && changed {
+		m.sidebar.FollowLayout(mine, merged)
+	}
 }
 
 // Ensure Model satisfies tea.Model at compile time.

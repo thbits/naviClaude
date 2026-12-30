@@ -125,11 +125,7 @@ func (m *Model) backgroundCmd() tea.Cmd {
 		counts := backgroundMsg{}
 		for _, j := range jobs {
 			if a, _ := j.h.LoadActivity(&j.snap); a != nil {
-				bg := a.Background()
-				if bg.Busy() {
-					bg.Thinking = a.Tool == "" && !a.TurnEnded
-				}
-				if bg.Busy() || bg.Ultracode {
+				if bg, shown := a.RowBackground(); shown {
 					counts[j.snap.ID] = bg
 				}
 			}
