@@ -31,6 +31,7 @@ type Prompt struct {
 	Options []Option `json:"options"`
 	Multi   bool     `json:"multi"`
 	Step    string   `json:"step,omitempty"`
+	Cut     bool     `json:"-"` // the terminal shows only part of it
 }
 
 type choice struct {
@@ -401,7 +402,7 @@ func (d *dialog) wording() (title, detail string) {
 }
 
 func (d *dialog) prompt(updatedAt int64, plansDir string) *Prompt {
-	p := &Prompt{ID: d.id(updatedAt), Kind: d.kind, Options: []Option{}, Step: d.queue}
+	p := &Prompt{ID: d.id(updatedAt), Kind: d.kind, Options: []Option{}, Step: d.queue, Cut: d.truncated}
 	switch d.kind {
 	case "other":
 		p.Title, p.Detail = "Open the terminal to continue", "This screen can't be answered from here."

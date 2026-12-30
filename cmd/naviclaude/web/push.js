@@ -9,13 +9,21 @@ const subscription = async () => (await navigator.serviceWorker.getRegistration(
 export async function startPush() {
   if (!supported) return;
   navigator.serviceWorker.addEventListener("message", (e) => { if (e.data?.go) location.hash = new URL(e.data.go, location.href).hash; });
+  navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => {}); // its buttons are as new as the page
   const sub = await subscription();
   let on = !!sub && !!wants();
   // Told again each time: a device that was signed out and let in again is a new one to the Mac.
   if (on) try { await api("/api/push", { subscription: sub.toJSON(), ...wants() }); } catch (err) { on = !!err.offline; }
   drawBell(on);
+  if (on) return;
+  // A browser ties notifications to the address, so a new one needs the user's tap again.
+  let { moved } = await api("/api/push").catch(() => ({}));
+  if (localStorage.getItem("notify-asked")) moved = false;
+  $("rebell").hidden = !moved && !wants();
 }
+$("rebell").addEventListener("click", () => { localStorage.setItem("notify-asked", "1"); $("rebell").hidden = true; $("bell").click(); });
 function drawBell(on) {
+  $("rebell").hidden = true;
   $("bell").replaceChildren(icon(on ? "bell-on" : "bell"));
   $("bell").setAttribute("aria-label", on ? "Notifications are on" : "Notifications");
 }
@@ -46,9 +54,9 @@ $("bell").addEventListener("click", async () => {
     return;
   }
   const on = !!(await subscription()) && wants();
-  const set = { waiting: on ? on.waiting : true, done: on ? on.done : true };
+  const set = { waiting: on ? on.waiting : true, done: on ? on.done : true, noButtons: !!(on && on.noButtons), noText: !!(on && on.noText) };
   const error = el("p.error", { role: "alert" });
-  const tick = (k, label, small) => el("label.option", null, el("input", { type: "checkbox", checked: set[k], onchange: (e) => { set[k] = e.target.checked; } }), el("span", null, label, el("small", null, small)));
+  const tick = (k, label, small, not = false) => el("label.option", null, el("input", { type: "checkbox", checked: set[k] !== not, onchange: (e) => { set[k] = e.target.checked !== not; } }), el("span", null, label, el("small", null, small)));
   const save = el("button.primary.wide", { type: "button", onclick: async () => {
     if (!set.waiting && !set.done) { if (!off.hidden) off.click(); else error.textContent = "Choose at least one."; return; }
     if (await act(save, error, () => subscribe(set))) { drawBell(true); save.textContent = "Saved"; test.hidden = off.hidden = false; }
@@ -62,5 +70,7 @@ $("bell").addEventListener("click", async () => {
     const done = await act(off, error, async () => { const sub = await subscription(); if (sub) { await api("/api/push/off", { endpoint: sub.endpoint }); await sub.unsubscribe(); } localStorage.removeItem("notify"); return true; });
     if (done) { drawBell(false); save.textContent = "Turn on"; test.hidden = off.hidden = true; }
   } }, "Turn off");
-  openSheet("Notifications", [tick("waiting", "Claude needs an answer", "A permission prompt or a question"), tick("done", "Claude finished", "A turn ended while you were away"), error, save, test, off]);
+  openSheet("Notifications", [tick("waiting", "Claude needs an answer", "A permission prompt or a question"), tick("done", "Claude finished", "A turn ended while you were away"),
+    Notification.maxActions ? tick("noButtons", "Buttons", "Allow, deny or reply from the notification. They work for 15 minutes without unlocking the page", true) : "",
+    tick("noText", "Show what it says", "The command, question or reply, also on your lock screen", true), error, save, test, off]);
 });

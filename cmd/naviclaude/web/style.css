@@ -100,6 +100,8 @@ body:not(.open) #chat, body.open #list { display: none; }
 #counts b { color: var(--fg); font-weight: 600; }
 #counts button:disabled { opacity: .55; }
 #counts [aria-pressed=true] { color: var(--fg); border-color: var(--blue); }
+#rebell { flex: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px var(--edge); text-align: start; color: var(--amber-ink); background: var(--bg-panel); border-bottom: 1px solid var(--border); font-size: .875rem; }
+#rebell .i { flex: none; width: 18px; height: 18px; }
 #groups { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 24px; }
 .group { font-family: var(--mono); }
 .group + .group { margin-top: 12px; }

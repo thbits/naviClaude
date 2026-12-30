@@ -2896,7 +2896,7 @@ func (m *Model) syncSelectionAfterRebuild(prev string) tea.Cmd {
 // "waiting" markers made stale by Claude's own status.
 func (m *Model) clearSeenAttentionCmd() tea.Cmd {
 	sel := m.sidebar.SelectedSession()
-	var panes []string
+	var seenPanes, stalePanes []string
 	for _, s := range m.activeSessions {
 		if s.Attention == "" || s.TmuxPaneID == "" {
 			continue
@@ -2904,17 +2904,23 @@ func (m *Model) clearSeenAttentionCmd() tea.Cmd {
 		// Mid-navigation the preview still shows the previous session.
 		seen := sel != nil && !m.selectionPending && sel.TmuxPaneID == s.TmuxPaneID && s.TmuxPaneID != m.unreadHoldPane
 		stale := s.Attention == attention.Waiting && s.NativeStatus && s.Status != session.StatusWaiting
-		if seen || stale {
-			panes = append(panes, s.TmuxPaneID)
+		switch {
+		case stale:
+			stalePanes = append(stalePanes, s.TmuxPaneID)
+		case seen:
+			seenPanes = append(seenPanes, s.TmuxPaneID)
 		}
 	}
-	if len(panes) == 0 {
+	if len(seenPanes)+len(stalePanes) == 0 {
 		return nil
 	}
 	cfg := m.cfg.Notifications
 	return func() tea.Msg {
-		for _, p := range panes {
+		for _, p := range stalePanes {
 			attention.Clear(cfg, p)
+		}
+		for _, p := range seenPanes {
+			attention.ClearSeen(cfg, p)
 		}
 		return nil
 	}

@@ -166,7 +166,7 @@ func (e *engine) Raise(kind Kind, pane, sessionID string) {
 	if kind == KindDone && ps.Busy != "" {
 		_ = e.tmux.SetPaneOptions(pane, map[string]string{optBusy: ""})
 	}
-	visible := ps.OnScreen && e.tmux.SessionFocused(ps.Session)
+	visible := e.looking(ps)
 	su := strconv.FormatInt(st.UpdatedAt, 10)
 	switch {
 	case attn == Waiting && ((st.UpdatedAt != 0 && ps.AttnSU == st.UpdatedAt) || (st.UpdatedAt == 0 && ps.Attn == Waiting)):
@@ -185,11 +185,12 @@ func (e *engine) Raise(kind Kind, pane, sessionID string) {
 		})
 	}
 	e.syncWindow(ps.Window)
-	ring = ring && e.claimRing()
+	pushed := e.pushed(ps, attn)
+	ring = ring && !pushed && e.claimRing()
 	unlock()
 
-	e.logf("%s %s: raised (visible=%v ring=%v waitingFor=%q)", kind, pane, visible, ring, st.WaitingFor)
-	if !visible {
+	e.logf("%s %s: raised (visible=%v pushed=%v ring=%v waitingFor=%q)", kind, pane, visible, pushed, ring, st.WaitingFor)
+	if !visible && !pushed {
 		e.notifyDesktop(kind, pane, st)
 	}
 	if ring {
@@ -268,7 +269,7 @@ func (e *engine) watch(pane, window, sessionID, attn, token string) {
 		if ps.Token != token {
 			return
 		}
-		resolved := ps.OnScreen && e.tmux.SessionFocused(ps.Session)
+		resolved := e.looking(ps)
 		if st, ok := e.live(pane, sessionID); ok {
 			switch attn {
 			case Waiting:

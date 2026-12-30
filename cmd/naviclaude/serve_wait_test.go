@@ -74,12 +74,18 @@ func TestStateIsHeldUntilItChanges(t *testing.T) {
 	set(func(r *webRow) { r.LastActivity = "2026-01-02T03:04:09Z" })
 	time.AfterFunc(200*time.Millisecond, func() { set(func(r *webRow) { r.Status = stWorking }) })
 	start = time.Now()
-	w := get(h, ctx, "/api/state?wait=20&visible=1&rev="+rev)
+	w := get(h, ctx, "/api/state?wait=20&visible=1&open=%251&rev="+rev)
 	if d := time.Since(start); w.Code != 200 || revOf(t, w) == rev || !strings.Contains(w.Body.String(), stWorking) || d > 2*time.Second {
 		t.Errorf("a change was answered with %d %q after %v", w.Code, w.Body, d)
 	}
-	if !web.pageVisible() {
-		t.Error("a page that just asked with visible=1 does not count as on screen")
+	me := web.auth.devices
+	a, _ := me.Access()
+	if id := a.Devices[0].ID; !web.looksAt(id, "%1") || web.looksAt(id, "%2") || web.looksAt("another", "%1") {
+		t.Error("a page with %1 open must count as looking at that session, on that device")
+	}
+	get(h, ctx, "/api/state?visible=1")
+	if !web.looksAt(a.Devices[0].ID, "%2") {
+		t.Error("a page that shows the list looks at every session")
 	}
 
 	// A client that leaves ends its request at once, and is not counted as held any more.
@@ -107,7 +113,7 @@ func TestPageIsNotVisibleUntilOneSaysSo(t *testing.T) {
 	web := fakeWeb(t, &calls)
 	h := web.pages()
 	get(h, context.Background(), "/api/state")
-	if web.pageVisible() {
+	if a, _ := web.auth.devices.Access(); web.looksAt(a.Devices[0].ID, "%1") {
 		t.Error("a request that did not say visible=1 counts as a page on screen")
 	}
 }

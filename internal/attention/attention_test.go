@@ -19,12 +19,16 @@ type fakeTmux struct {
 	windows  map[string]*fakeWindow
 	focused  bool
 	lastRing int64
+	typed    int64
+	onSet    func(kv map[string]string)
 }
 
 type fakePane struct {
 	window   string
 	opts     map[string]string
 	onScreen bool
+	web      int64
+	push     string
 }
 
 type fakeWindow struct {
@@ -49,7 +53,7 @@ func (f *fakeTmux) Pane(p string) (paneState, error) {
 		return paneState{}, errors.New("no pane")
 	}
 	su, _ := strconv.ParseInt(fp.opts[optAttnSU], 10, 64)
-	return paneState{Window: fp.window, Attn: fp.opts[optAttn], AttnSU: su, Token: fp.opts[optToken], OnScreen: fp.onScreen, Session: "s", Busy: fp.opts[optBusy]}, nil
+	return paneState{Window: fp.window, Attn: fp.opts[optAttn], AttnSU: su, Token: fp.opts[optToken], OnScreen: fp.onScreen, Session: "s", Busy: fp.opts[optBusy], Web: fp.web, Push: fp.push}, nil
 }
 
 func setOpts(m map[string]string, kv map[string]string) {
@@ -65,6 +69,12 @@ func setOpts(m map[string]string, kv map[string]string) {
 func (f *fakeTmux) SetPaneOptions(p string, kv map[string]string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.onSet != nil {
+		f.onSet(kv)
+	}
+	if _, ok := kv[optWeb]; ok {
+		f.panes[p].web, _ = strconv.ParseInt(kv[optWeb], 10, 64)
+	}
 	setOpts(f.panes[p].opts, kv)
 	return nil
 }
@@ -108,6 +118,17 @@ func (f *fakeTmux) SetWindowOptions(w string, kv map[string]string) error {
 	}
 	setOpts(fw.opts, kv)
 	return nil
+}
+
+func (f *fakeTmux) TypedAt() int64 { return f.typed }
+func (f *fakeTmux) WebPanes() (map[string]int64, error) {
+	out := map[string]int64{}
+	for id, p := range f.panes {
+		if p.web > 0 {
+			out[id] = p.web
+		}
+	}
+	return out, nil
 }
 
 func (f *fakeTmux) SessionFocused(string) bool { return f.focused }

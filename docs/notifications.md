@@ -58,7 +58,7 @@ With `notifications.desktop` set, the same request and done events also post a d
 
 Its title is the session's name (your rename, else Claude's title, else the project), its subtitle the project and branch (`naviClaude ⎇ main`), and its text says what happened: the start of Claude's reply when a turn finishes, `Approve Bash: go test ./...` for a permission prompt, the question Claude asks, `Plan ready: …`, or `Failed: …` with the error.
 
-There is no banner while you are looking at the pane, and the sound cooldown does not apply: banners for the same pane replace each other instead.
+There is no banner while you are looking at the pane (a session you last messaged from the [web page](remote.md) counts as not looked at until you use the terminal again, and has neither banner nor sound here when a phone is notified instead), and the sound cooldown does not apply: banners for the same pane replace each other instead.
 
 "Looking at" needs `set -g focus-events on` in `tmux.conf` to notice you switched to another app; without it, the active pane of an attached session never gets a banner.
 

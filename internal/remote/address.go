@@ -35,6 +35,15 @@ func (m *Manager) readAddress() (addressRecord, error) {
 	return a, err
 }
 
+// Retired reports whether host is a tunnel address of ours that the one on record in dir has
+// replaced. Any other host, such as a tunnel the user runs, is not ours to judge.
+func Retired(dir, host string) bool {
+	a, err := readAddressFile(filepath.Join(dir, addressFile))
+	now := strings.TrimPrefix(address(a.Route, a.Host), "https://")
+	_, service, ok := strings.Cut(a.Host, ".")
+	return err == nil && now != "" && ok && host != now && strings.HasSuffix(host, "."+service)
+}
+
 // readAddressFile reads one record. A file that does not parse is an error: taking it for
 // empty would end in a new address, unasked.
 func readAddressFile(file string) (addressRecord, error) {

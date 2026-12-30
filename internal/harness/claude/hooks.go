@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/thbits/naviClaude/internal/harness"
@@ -231,8 +232,29 @@ func firstQuestion(input json.RawMessage) string {
 	return in.Questions[0].Question
 }
 
-// condense flattens markdown to one line of plain text, cut at bannerMessageMax runes.
-func condense(s string) string {
+func condense(s string) string { return Condense(s, bannerMessageMax) }
+
+// Condense flattens markdown to one line of plain text, cut at n runes.
+func Condense(s string, n int) string {
+	return cutText(strings.Join(strings.Fields(strings.ReplaceAll("\n"+strings.Join(plainLines(s), "\n"), "\n• ", "\n")), " "), n)
+}
+
+// Excerpt is Condense with the text's lines kept, for where there is room to read them.
+func Excerpt(s string, n int) string { return cutText(strings.Join(plainLines(s), "\n"), n) }
+
+func cutText(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
+}
+
+var markdownMarks = strings.NewReplacer("**", "", "__", "", "`", "")
+
+var bulletRe = regexp.MustCompile(`^[-*+] `)
+
+// plainLines are the lines of markdown s without its marks, code blocks and empty lines.
+func plainLines(s string) []string {
 	var parts []string
 	inFence := false
 	for _, line := range strings.Split(s, "\n") {
@@ -244,12 +266,12 @@ func condense(s string) string {
 		if inFence || line == "" || strings.Trim(line, "-*_|: ") == "" {
 			continue
 		}
-		line = strings.TrimLeft(line, "#>*-+ ")
-		parts = append(parts, line)
+		bullet := ""
+		if bulletRe.MatchString(line) {
+			bullet = "• "
+		}
+		line = markdownMarks.Replace(strings.TrimLeft(line, "#>*-+ "))
+		parts = append(parts, bullet+strings.Join(strings.Fields(line), " "))
 	}
-	out := strings.Join(strings.Fields(strings.NewReplacer("**", "", "__", "", "`", "").Replace(strings.Join(parts, " "))), " ")
-	if r := []rune(out); len(r) > bannerMessageMax {
-		out = strings.TrimSpace(string(r[:bannerMessageMax-1])) + "…"
-	}
-	return out
+	return parts
 }

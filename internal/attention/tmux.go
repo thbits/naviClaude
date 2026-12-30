@@ -15,6 +15,8 @@ const (
 	optAttnSU    = "@naviclaude_attn_su"   // pane: native statusUpdatedAt the attention was raised for
 	optToken     = "@naviclaude_token"     // pane: id of the watcher that owns the attention
 	optBusy      = "@naviclaude_busy"      // pane: id of the watcher tracking a running turn
+	optWeb       = "@naviclaude_web"       // pane: unix time its session was last driven from the web page
+	optPush      = "@naviclaude_push"      // pane: the attention values its web user's devices are pushed
 	optMarker    = "@naviclaude_marker"    // window: marker currently appended to the name
 	optOrigName  = "@naviclaude_orig_name" // window: name before marking
 	optOrigAuto  = "@naviclaude_orig_auto" // window: local automatic-rename before marking ("" = inherited)
@@ -22,7 +24,7 @@ const (
 	fieldSep     = tmux.FieldSep
 	paneStateFmt = "#{window_id}" + fieldSep + "#{" + optAttn + "}" + fieldSep + "#{" + optAttnSU + "}" + fieldSep +
 		"#{" + optToken + "}" + fieldSep + "#{pane_active}" + fieldSep + "#{window_active}" + fieldSep +
-		"#{session_attached}" + fieldSep + "#{session_name}" + fieldSep + "#{" + optBusy + "}"
+		"#{session_attached}" + fieldSep + "#{session_name}" + fieldSep + "#{" + optBusy + "}" + fieldSep + "#{" + optWeb + "}" + fieldSep + "#{" + optPush + "}"
 	windowStateFmt = "#{window_name}" + fieldSep + "#{" + optMarker + "}" + fieldSep + "#{" + optOrigName + "}" + fieldSep +
 		"#{" + optOrigAuto + "}"
 )
@@ -37,6 +39,8 @@ type paneState struct {
 	OnScreen bool // active pane of the active window of an attached session
 	Session  string
 	Busy     string
+	Web      int64  // unix time of the last message or answer from the web page, 0 for none
+	Push     string // what that user's devices are pushed: "waiting done"
 }
 
 // paneMarks is what one pane contributes to its window's marker.
@@ -64,6 +68,8 @@ type tmuxAPI interface {
 	RenameWindow(window, name string) error
 	SetWindowOptions(window string, kv map[string]string) error
 	SessionFocused(session string) bool
+	TypedAt() int64
+	WebPanes() (map[string]int64, error)
 	LastRing() int64
 	SetLastRing(ms int64)
 }
@@ -85,11 +91,12 @@ func (t execTmux) Pane(pane string) (paneState, error) {
 		return paneState{}, err
 	}
 	f := strings.Split(out, fieldSep)
-	if len(f) != 9 || f[0] == "" {
+	if len(f) != 11 || f[0] == "" {
 		return paneState{}, fmt.Errorf("tmux: pane %s not found", pane)
 	}
 	su, _ := strconv.ParseInt(f[2], 10, 64)
 	attached, _ := strconv.Atoi(f[6])
+	web, _ := strconv.ParseInt(f[9], 10, 64)
 	return paneState{
 		Window:   f[0],
 		Attn:     f[1],
@@ -98,6 +105,8 @@ func (t execTmux) Pane(pane string) (paneState, error) {
 		OnScreen: f[4] == "1" && f[5] == "1" && attached > 0,
 		Session:  f[7],
 		Busy:     f[8],
+		Web:      web,
+		Push:     f[10],
 	}, nil
 }
 
@@ -179,6 +188,45 @@ func (t execTmux) SessionFocused(session string) bool {
 		}
 	}
 	return false
+}
+
+// TypedAt is when the user last used a terminal that has focus, in unix time; 0 when none has.
+func (t execTmux) TypedAt() int64 {
+	out, err := t.run("list-clients", "-F", "#{client_activity}"+fieldSep+"#{client_flags}")
+	if err != nil {
+		return 0
+	}
+	focusEvents, _ := t.run("show-options", "-gqv", "focus-events")
+	return typedAt(out, focusEvents)
+}
+
+// typedAt skips terminals without focus: tmux counts losing it, as when the screen locks, as activity.
+func typedAt(clients, focusEvents string) (last int64) {
+	for _, line := range strings.Split(clients, "\n") {
+		at, flags, _ := strings.Cut(line, fieldSep)
+		if strings.TrimSpace(focusEvents) == "on" && !strings.Contains(","+flags+",", ",focused,") {
+			continue
+		}
+		n, _ := strconv.ParseInt(at, 10, 64)
+		last = max(last, n)
+	}
+	return last
+}
+
+// WebPanes lists the panes driven from the web page, with when.
+func (t execTmux) WebPanes() (map[string]int64, error) {
+	out, err := t.run("list-panes", "-a", "-F", "#{pane_id}"+fieldSep+"#{"+optWeb+"}")
+	if err != nil {
+		return nil, err
+	}
+	panes := map[string]int64{}
+	for _, line := range strings.Split(out, "\n") {
+		pane, at, _ := strings.Cut(line, fieldSep)
+		if n, _ := strconv.ParseInt(at, 10, 64); n > 0 {
+			panes[pane] = n
+		}
+	}
+	return panes, nil
 }
 
 func (t execTmux) LastRing() int64 {

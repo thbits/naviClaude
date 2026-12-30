@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/thbits/naviClaude/internal/attention"
+	"github.com/thbits/naviClaude/internal/remote"
 	"github.com/thbits/naviClaude/internal/webpush"
 )
 
@@ -38,23 +39,35 @@ const (
 // pushSub is one device and what it wants to hear about.
 type pushSub struct {
 	webpush.Subscription
-	Device  string `json:"device"` // the signed-in device it belongs to, and ends with
+	Device  string `json:"device"`         // the signed-in device it belongs to, and ends with
+	Host    string `json:"host,omitempty"` // the address it was made at, the only one its taps open
 	Waiting bool   `json:"waiting"`
 	Done    bool   `json:"done"`
+	pushStyle
+}
+
+// pushStyle is how a device wants its notifications; the zero value is the usual way.
+type pushStyle struct {
+	NoButtons bool `json:"noButtons,omitempty"`
+	NoText    bool `json:"noText,omitempty"` // for a lock screen others can read
 }
 
 type pushState struct {
 	Tag  string    `json:"tag"` // the push key the rest was made under
 	Subs []pushSub `json:"subs"`
+	// Moved is set when a new address cost devices their notifications, until one has them again.
+	Moved bool `json:"moved,omitempty"`
 }
 
 // webPush tells the user's devices when a session needs them, with or without a page open.
-// What needs them is what the hooks marked on the pane, so a phone hears what a banner shows.
+// What needs them is what the hooks marked on the pane, of the sessions they drive from the web.
 type webPush struct {
 	s        *webServer
 	dir      string // where the key and the devices are kept; "" keeps them in memory
 	send     func(ctx context.Context, key *webpush.Key, sub webpush.Subscription, m webpush.Message) error
-	onScreen func() bool // a signed-in page is showing the sessions now
+	onScreen func(device, pane string) bool  // device is showing pane's session now
+	driven   func() (map[string]bool, error) // the panes driven from the web, not the terminal
+	retired  func(host string) bool          // host is an address the tunnel no longer has
 	now      func() time.Time
 	tick     time.Duration
 
@@ -63,13 +76,14 @@ type webPush struct {
 	loaded   bool
 	st       pushState
 	watching bool                 // watch is running
+	codes    map[string]pushCode  // what the buttons of the notes sent lately may do
 	told     map[string]*pushTold // by pane, the mark its devices were told of; nil before the first look
 }
 
 // pushTold is the mark of one pane that the devices were sent, and who has yet to get it.
 type pushTold struct {
 	mark  string
-	retry map[string]pushRetry // by endpoint, the devices whose push service did not take it
+	retry map[string]pushRetry // by endpoint, the devices that had it on screen or whose push service did not take it
 }
 
 type pushRetry struct {
@@ -81,12 +95,32 @@ type pushRetry struct {
 var errPushKeys = errors.New("this Mac's keys cannot be read right now")
 
 func newWebPush(s *webServer, dir string) *webPush {
-	return &webPush{
-		s: s, dir: dir, onScreen: s.pageVisible, now: time.Now, tick: pushTick,
+	p := &webPush{
+		s: s, dir: dir, codes: map[string]pushCode{}, onScreen: s.looksAt, driven: attention.WebPanes, now: time.Now, tick: pushTick,
+		retired: func(host string) bool { return dir != "" && remote.Retired(dir, host) },
 		send: func(ctx context.Context, key *webpush.Key, sub webpush.Subscription, m webpush.Message) error {
 			return (&webpush.Sender{Key: key, Subject: pushSubject}).Send(ctx, sub, m)
 		},
 	}
+	s.pushes = p.kinds
+	return p
+}
+
+// kinds lists the attention values some device is told of.
+func (p *webPush) kinds() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.current() != nil {
+		return ""
+	}
+	var out []string
+	if slices.ContainsFunc(p.st.Subs, func(s pushSub) bool { return s.Waiting }) {
+		out = append(out, attention.Waiting)
+	}
+	if slices.ContainsFunc(p.st.Subs, func(s pushSub) bool { return s.Done }) {
+		out = append(out, attention.Done)
+	}
+	return strings.Join(out, " ")
 }
 
 // pushRoutes adds the notification and home-screen routes to mux. The handler it returns
@@ -110,6 +144,7 @@ func (p *webPush) routes(mux *http.ServeMux) http.Handler {
 	mux.HandleFunc("POST /api/push", p.s.authed(p.subscribe))
 	mux.HandleFunc("POST /api/push/off", p.s.authed(p.unsubscribe))
 	mux.HandleFunc("POST /api/push/test", p.s.authed(p.test))
+	mux.HandleFunc("POST /api/push/act", p.press) // the page may be locked; the code in the note lets it in
 	mux.HandleFunc("POST /api/unread", p.s.authed(p.s.act(func(ws webSession, _ webAction) error {
 		err := p.s.unread(ws)
 		if err == nil {
@@ -182,7 +217,7 @@ func (p *webPush) tag() string {
 }
 
 // current loads what was stored, and drops the subscriptions made under another push key and
-// those of devices that were signed out: they must hear nothing more. What cannot be read is
+// those of devices that were signed out or were made at an old address: they must hear nothing more. What cannot be read is
 // not gone: then all stays, unused, and the error says so. Callers hold mu.
 func (p *webPush) current() error {
 	if !p.loaded {
@@ -209,8 +244,14 @@ func (p *webPush) current() error {
 	}
 	n := len(p.st.Subs)
 	p.st.Subs = slices.DeleteFunc(p.st.Subs, func(s pushSub) bool {
-		_, still := p.s.auth.devices.Find(s.Device)
-		return !still
+		d, still := p.s.auth.devices.Find(s.Device)
+		host := s.Host
+		if host == "" && d.Lock != nil {
+			host = d.Lock.Host // stored before the address was kept
+		}
+		moved := still && p.retired(host)
+		p.st.Moved = p.st.Moved || moved
+		return !still || moved
 	})
 	if len(p.st.Subs) != n {
 		_ = p.save()
@@ -243,21 +284,25 @@ func (p *webPush) drop(endpoint string) {
 
 func (p *webPush) publicKey(w http.ResponseWriter, _ *http.Request) {
 	p.mu.Lock()
+	_ = p.current()
 	k, err := p.vapid()
+	moved := p.st.Moved
 	p.mu.Unlock()
 	if err != nil {
 		http.Error(w, "could not make this Mac's push key: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	writeJSON(w, struct {
-		Key string `json:"key"`
-	}{k.Public()})
+		Key   string `json:"key"`
+		Moved bool   `json:"moved,omitempty"`
+	}{k.Public(), moved})
 }
 
 func (p *webPush) subscribe(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Subscription  webpush.Subscription
 		Waiting, Done bool
+		pushStyle
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -273,14 +318,15 @@ func (p *webPush) subscribe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	had := slices.Clone(p.st.Subs)
+	had, moved := slices.Clone(p.st.Subs), p.st.Moved
+	p.st.Moved = false
 	p.drop(in.Subscription.Endpoint)
-	p.st.Subs = append(p.st.Subs, pushSub{Subscription: in.Subscription, Device: p.s.auth.device(r), Waiting: in.Waiting, Done: in.Done})
+	p.st.Subs = append(p.st.Subs, pushSub{Subscription: in.Subscription, Device: p.s.auth.device(r), Host: r.Host, Waiting: in.Waiting, Done: in.Done, pushStyle: in.pushStyle})
 	if extra := len(p.st.Subs) - pushMaxSubs; extra > 0 {
 		p.st.Subs = slices.Delete(p.st.Subs, 0, extra) // the longest unused go first
 	}
 	if err := p.save(); err != nil {
-		p.st.Subs = had
+		p.st.Subs, p.st.Moved = had, moved
 		http.Error(w, "could not save this device: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -331,8 +377,12 @@ func (p *webPush) test(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "notifications are not on for this device", http.StatusNotFound)
 		return
 	}
-	note := pushNote{title: "naviClaude", body: "Notifications work on this device."}
-	switch err := p.push(r.Context(), sub.Subscription, note.message("test", "/")); {
+	note := pushNote{pane: "test", title: "naviClaude", body: "Notifications work on this device.", buttons: []pushButton{
+		{Action: "ok", Title: "Try a button", do: "test", said: "Buttons work too."},
+		replyButton("test", "", "Nothing is sent to Claude"),
+	}}
+	sub.NoText = false // the sample says nothing private
+	switch err := p.push(r.Context(), sub.Subscription, p.issue(sub, note).message("test", "/")); {
 	case errors.Is(err, webpush.ErrGone):
 		http.Error(w, "this device's subscription has ended; turn notifications on again", http.StatusGone)
 	case err != nil:
@@ -401,6 +451,19 @@ func (p *webPush) manifest(w http.ResponseWriter, r *http.Request) {
 // pushNote is what a device is told about one pane.
 type pushNote struct {
 	mark, title, body string
+	pane, session     string
+	failed            bool // the turn did
+
+	// What detail and issue add.
+	state   string // "needs approval", where the device shows no icon
+	icon    string // approval, question, plan, done or failed
+	lines   bool   // body is clipped already and keeps its lines
+	plain   string // the body for a device that wants no text
+	asked   string // the prompt's id
+	whole   bool   // body is all there is to read, line by line
+	buttons []pushButton
+	code    string // lets the buttons act
+	until   time.Time
 }
 
 // message is the push for a note: tag makes a newer one replace it on the device, and the
@@ -410,12 +473,24 @@ func (n pushNote) message(tag, link string) webpush.Message {
 	if title == "" {
 		title = "naviClaude"
 	}
+	body, until := n.body, int64(0)
+	if !n.whole && !n.lines {
+		body = clipLine(body, pushText)
+	}
+	if n.code != "" {
+		until = n.until.UnixMilli()
+	}
 	payload, _ := json.Marshal(struct {
-		Title string `json:"title"`
-		Body  string `json:"body"`
-		Tag   string `json:"tag"`
-		URL   string `json:"url"`
-	}{title, clipLine(n.body, 240), tag, link})
+		Title   string       `json:"title"`
+		Body    string       `json:"body"`
+		State   string       `json:"state,omitempty"`
+		Icon    string       `json:"icon,omitempty"`
+		Tag     string       `json:"tag"`
+		URL     string       `json:"url"`
+		Actions []pushButton `json:"actions,omitempty"`
+		Code    string       `json:"code,omitempty"`
+		Until   int64        `json:"until,omitempty"` // unix ms
+	}{title, body, n.state, n.icon, tag, link, n.buttons, n.code, until})
 	topic := sha256.Sum256([]byte(tag))
 	m := webpush.Message{Payload: payload, TTL: pushKeep, Topic: hex.EncodeToString(topic[:16]), Urgency: "normal"}
 	if n.mark == attention.Waiting {
@@ -430,16 +505,17 @@ func (p *webPush) note(row webRow) (pushNote, bool) {
 	if err != nil || !ok || ws.s.ID != row.ID {
 		return pushNote{}, false
 	}
-	n := pushNote{mark: ws.s.Attention, title: row.Title}
+	n := pushNote{mark: ws.s.Attention, title: row.Title, pane: row.PaneID, session: row.ID}
 	switch {
 	case n.mark == attention.Waiting && row.Status == stWaiting: // a mark Claude has moved on from is stale
 		if n.body = row.Reason; n.body == "" {
 			n.body = "needs input"
 		}
+		n.plain, n.icon = "needs input", "question"
 	case n.mark == attention.Done:
-		n.body = "done"
+		n.body, n.plain, n.icon = "done", "done", "done"
 		if a := row.Activity; a != nil && a.Failure != "" {
-			n.body = "failed: " + a.Failure
+			n.body, n.plain, n.icon, n.failed = "failed: "+a.Failure, "failed", "failed", true
 		}
 	default:
 		return pushNote{}, false
@@ -452,7 +528,7 @@ func (p *webPush) known(pane, mark string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.told != nil {
-		p.told[pane] = &pushTold{mark: mark}
+		p.told[pane] = &pushTold{mark: mark, retry: map[string]pushRetry{}}
 	}
 }
 
@@ -472,8 +548,8 @@ func (p *webPush) watch() {
 }
 
 // pass tells the devices of every pane marked since the last look, once per mark, and tries
-// again those a send did not reach. While a page is on screen it tells nobody, and what is
-// still marked when the page goes is told then.
+// again those a send did not reach. A session last driven from the terminal is told of neither
+// now nor later; one a device has on screen is told to it once the page goes, if still marked.
 func (p *webPush) pass(ctx context.Context) bool {
 	p.mu.Lock()
 	err := p.current()
@@ -485,6 +561,10 @@ func (p *webPush) pass(ctx context.Context) bool {
 	p.mu.Unlock()
 	if err != nil {
 		return true // nothing can be signed until the keys are back
+	}
+	driven, err := p.driven()
+	if err != nil {
+		return true
 	}
 	st, err := p.s.state()
 	if err != nil {
@@ -502,8 +582,8 @@ func (p *webPush) pass(ctx context.Context) bool {
 	type job struct {
 		pane string
 		told *pushTold
-		sub  webpush.Subscription
-		m    webpush.Message
+		sub  pushSub
+		note *pushNote // shared by the devices told of one pane
 		err  error
 	}
 	var jobs []*job
@@ -518,34 +598,52 @@ func (p *webPush) pass(ctx context.Context) bool {
 		}
 	}
 	now := p.now()
-	quiet := !first && p.onScreen()
 	for pane, n := range marked {
 		t := p.told[pane]
 		fresh := t == nil || t.mark != n.mark
-		if quiet || (!fresh && len(t.retry) == 0) {
+		if !fresh && len(t.retry) == 0 {
 			continue
 		}
 		if fresh {
-			t = &pushTold{mark: n.mark}
-			if p.told[pane] = t; first {
-				continue
-			}
+			t = &pushTold{mark: n.mark, retry: map[string]pushRetry{}}
+			p.told[pane] = t
 		}
-		m := n.message(pane, "/#s/"+url.PathEscape(pane))
+		if first || !driven[pane] {
+			clear(t.retry)
+			continue
+		}
+		note := &n
 		for _, sub := range p.st.Subs {
 			if (n.mark == attention.Waiting && !sub.Waiting) || (n.mark == attention.Done && !sub.Done) {
 				continue
 			}
-			if r, again := t.retry[sub.Endpoint]; fresh || (again && !now.Before(r.at)) {
-				jobs = append(jobs, &job{pane: pane, told: t, sub: sub.Subscription, m: m})
+			r, again := t.retry[sub.Endpoint]
+			if !fresh && (!again || now.Before(r.at)) {
+				continue
+			}
+			if p.onScreen(sub.Device, pane) {
+				if !again {
+					t.retry[sub.Endpoint] = pushRetry{at: now}
+				}
+			} else {
+				jobs = append(jobs, &job{pane: pane, told: t, sub: sub, note: note})
 			}
 		}
 	}
 	p.mu.Unlock()
 
+	// Reading the prompt or the reply takes a moment, so only for what is sent and off the lock.
+	read := map[*pushNote]bool{}
+	for _, j := range jobs {
+		if !read[j.note] {
+			read[j.note] = true
+			*j.note = p.detail(ctx, *j.note)
+		}
+	}
 	var wg sync.WaitGroup
 	for _, j := range jobs {
-		wg.Go(func() { j.err = p.push(ctx, j.sub, j.m) })
+		m := p.issue(j.sub, *j.note).message(j.pane, "/#s/"+url.PathEscape(j.pane))
+		wg.Go(func() { j.err = p.push(ctx, j.sub.Subscription, m) })
 	}
 	wg.Wait()
 
@@ -560,9 +658,6 @@ func (p *webPush) pass(ctx context.Context) bool {
 		fmt.Fprintln(os.Stderr, "naviclaude serve: push:", j.err)
 		if r.tries++; r.tries >= pushTries {
 			continue // a note this late would only confuse
-		}
-		if j.told.retry == nil {
-			j.told.retry = map[string]pushRetry{}
 		}
 		pause := pushRetryPause
 		for range r.tries - 1 {

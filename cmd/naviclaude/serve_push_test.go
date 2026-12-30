@@ -49,6 +49,9 @@ type pushWeb struct {
 	fail    map[string]error  // endpoint to what its push service answers
 	sent    []pushed
 	visible bool
+	view    string          // with visible, the pane whose session is open; "" is the list
+	typed   map[string]bool // panes last driven from the terminal
+	moved   func(host string) bool
 	clock   time.Time
 }
 
@@ -89,7 +92,21 @@ func newPushWeb(t *testing.T, dir string) *pushWeb {
 		pw.sent = append(pw.sent, p)
 		return pw.fail[sub.Endpoint]
 	}
-	pw.onScreen = func() bool { pw.mu.Lock(); defer pw.mu.Unlock(); return pw.visible }
+	pw.onScreen = func(_, pane string) bool {
+		pw.mu.Lock()
+		defer pw.mu.Unlock()
+		return pw.visible && (pw.view == "" || pw.view == pane)
+	}
+	pw.driven = func() (map[string]bool, error) {
+		pw.mu.Lock()
+		defer pw.mu.Unlock()
+		out := map[string]bool{}
+		for _, r := range pw.rows {
+			out[r.PaneID] = !pw.typed[r.PaneID]
+		}
+		return out, nil
+	}
+	pw.retired = func(host string) bool { return pw.moved != nil && pw.moved(host) }
 	pw.now = func() time.Time { pw.mu.Lock(); defer pw.mu.Unlock(); return pw.clock }
 	pw.watching = true // the tests look when they choose to
 	pw.h = pw.routes(http.NewServeMux())
@@ -764,5 +781,129 @@ func TestPushKeepsItsDevicesWhenAKeyCannotBeRead(t *testing.T) {
 	again.webPush.mu.Unlock()
 	if got := again.devices(); !slices.Equal(got, []string{phone}) {
 		t.Errorf("with the keys back: devices %v", got)
+	}
+}
+
+func TestPushTellsOnlyOfSessionsDrivenFromTheWeb(t *testing.T) {
+	ctx := context.Background()
+	pw := newPushWeb(t, t.TempDir())
+	pw.subscribe(t, phone, true, true)
+	pw.set(func() {
+		pw.rows = []webRow{{PaneID: "%1", ID: "s1", Title: "one"}, {PaneID: "%2", ID: "s2", Title: "two"}}
+		pw.typed = map[string]bool{"%1": true}
+	})
+	pw.pass(ctx)
+	pw.set(func() { pw.marks["%1"], pw.marks["%2"] = attention.Done, attention.Done })
+	pw.pass(ctx)
+	if got := pw.took(); len(got) != 1 || got[0].Tag != "%2" {
+		t.Fatalf("told %+v, want only the session driven from the web", got)
+	}
+	// What ended while the user was at the terminal is not told later.
+	pw.set(func() { pw.typed = nil })
+	pw.pass(ctx)
+	if got := pw.took(); len(got) != 0 {
+		t.Errorf("told late: %+v", got)
+	}
+	// A retry is dropped once the user is at the terminal.
+	pw.set(func() {
+		pw.marks["%2"], pw.rows[1].Status, pw.fail[phone] = attention.Waiting, stWaiting, errors.New("503")
+	})
+	pw.pass(ctx)
+	if got := pw.took(); len(got) != 1 {
+		t.Fatalf("the failing send: %+v", got)
+	}
+	pw.set(func() { pw.typed, pw.clock = map[string]bool{"%2": true}, pw.clock.Add(time.Hour) })
+	pw.pass(ctx)
+	if got := pw.took(); len(got) != 0 {
+		t.Errorf("tried again at the terminal: %+v", got)
+	}
+}
+
+func TestPushTellsOfTheSessionsThatAreNotOpen(t *testing.T) {
+	ctx := context.Background()
+	pw := newPushWeb(t, t.TempDir())
+	pw.subscribe(t, phone, true, true)
+	pw.set(func() {
+		pw.rows = []webRow{{PaneID: "%1", ID: "s1", Title: "one"}, {PaneID: "%2", ID: "s2", Title: "two"}}
+		pw.visible, pw.view = true, "%1"
+	})
+	pw.pass(ctx)
+	pw.set(func() { pw.marks["%1"], pw.marks["%2"] = attention.Done, attention.Done })
+	pw.pass(ctx)
+	if got := pw.took(); len(got) != 1 || got[0].Tag != "%2" {
+		t.Fatalf("with %%1 open: told %+v, want %%2", got)
+	}
+	pw.set(func() { pw.visible = false })
+	pw.pass(ctx)
+	pw.pass(ctx)
+	if got := pw.took(); len(got) != 1 || got[0].Tag != "%1" {
+		t.Errorf("after the page went: %+v, want %%1 once", got)
+	}
+}
+
+func TestPushDropsDevicesOfAnOldAddress(t *testing.T) {
+	dir := t.TempDir()
+	pw := newPushWeb(t, dir)
+	moved := func() bool {
+		var out struct{ Moved bool }
+		if err := json.Unmarshal(call(pw.h, "the-key", "/api/push", nil).Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Moved
+	}
+	pw.subscribe(t, phone, true, true) // at example.com, the test requests' host
+	if moved() {
+		t.Error("moved before the address changed")
+	}
+	pw.moved = func(host string) bool { return host == "example.com" }
+	if !moved() || len(pw.devices()) != 0 {
+		t.Fatalf("the old address's device is kept: %v", pw.devices())
+	}
+	pw.moved = nil
+	pw.subscribe(t, tablet, true, true)
+	if moved() {
+		t.Error("still asks after a device was subscribed at the new address")
+	}
+}
+
+func TestDrivingASessionFromThePageIsNoted(t *testing.T) {
+	var calls, drove []string
+	web := fakeWeb(t, &calls)
+	web.drove = func(pane, _ string) { drove = append(drove, pane) }
+	h := web.pages()
+	for _, c := range []struct {
+		path string
+		body map[string]string
+	}{
+		{"/api/send", map[string]string{"pane": "%1", "session": "s1", "text": "hi"}},
+		{"/api/send", map[string]string{"pane": "%1", "session": "s1", "text": "hi", "agent": "a1"}},
+		{"/api/answer", map[string]string{"pane": "%2", "session": "s2", "id": "p1", "option": "1"}},
+		{"/api/send", map[string]string{"pane": "%2", "session": "s2", "text": "refused"}},
+		{"/api/answer", map[string]string{"pane": "%2", "session": "s2", "id": "p0", "option": "1"}},
+	} {
+		call(h, "the-key", c.path, c.body)
+	}
+	if want := []string{"%1", "%1", "%2"}; !slices.Equal(drove, want) {
+		t.Errorf("noted %v, want %v", drove, want)
+	}
+	w := httptest.NewRecorder()
+	web.started(w)("%9", nil)
+	web.started(httptest.NewRecorder())("", errors.New("no"))
+	if drove[len(drove)-1] != "%9" || len(drove) != 4 {
+		t.Errorf("after a session was started: %v", drove)
+	}
+}
+
+func TestDrivingSaysWhatThePhonesAreToldOf(t *testing.T) {
+	pw := newPushWeb(t, t.TempDir())
+	var got []string
+	pw.web.drove = func(_, push string) { got = append(got, push) }
+	pw.web.fromWeb("%1")
+	pw.subscribe(t, phone, true, false)
+	pw.web.fromWeb("%1")
+	pw.subscribe(t, tablet, false, true)
+	pw.web.fromWeb("%1")
+	if want := []string{"", "waiting", "waiting done"}; !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
 	}
 }

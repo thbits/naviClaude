@@ -21,7 +21,7 @@ let misses = 0;
 const sessions = follow(async (signal) => {
   const asked = Date.now();
   let s;
-  try { s = await api(query("/api/state", { rev: store.rev, wait: store.rev && 25, visible: document.hidden ? undefined : 1 }), null, signal); } catch (err) {
+  try { s = await api(query("/api/state", { rev: store.rev, wait: store.rev && 25, visible: document.hidden ? undefined : 1, open: current()?.pane }), null, signal); } catch (err) {
     if (signal.aborted) throw err;
     if (err.status !== 401 && ++misses > 1) $("offline").hidden = false; // one miss is a phone waking up
     return err.status === 401 ? 5000 : 1200;
@@ -58,7 +58,7 @@ function route() {
   const agent = m?.[2] ? decodeURIComponent(m[2]) : undefined;
   const c = current();
   if ((c?.pane ?? null) === pane && c?.agent === agent) return;
-  const swap = () => { openChat(pane, agent); if (store.loaded) draw(); };
+  const swap = () => { openChat(pane, agent); if (store.loaded) draw(); if (started) sessions.kick(); }; // the Mac stays quiet about the open session only
   const deeper = !c || (agent && !c.agent);
   document.documentElement.dataset.nav = deeper ? "in" : "out";
   if (started && document.startViewTransition && matchMedia("(max-width: 859px) and (prefers-reduced-motion: no-preference)").matches) document.startViewTransition(swap);

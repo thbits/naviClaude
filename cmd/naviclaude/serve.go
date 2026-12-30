@@ -15,10 +15,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/x/term"
+	"github.com/thbits/naviClaude/internal/attention"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/drive"
 	"github.com/thbits/naviClaude/internal/harness/claude"
@@ -79,10 +81,12 @@ type webServer struct {
 	unqueue   func(ctx context.Context, ws webSession) (text string, err error)
 	suggest   func(ctx context.Context, ws webSession) (string, error)
 	usage     *webUsage
+	drove     func(pane, push string) // notes that the user messaged or answered pane from the page; may be nil
+	pushes    func() string           // the attention values a device is pushed, such as "waiting done"
 
-	held      atomic.Int32 // requests being held
-	visible   atomic.Int32 // of them, those of a page that is on screen
-	visibleAt atomic.Int64 // when the last such request ended
+	held   atomic.Int32 // requests being held
+	viewMu sync.Mutex
+	views  map[string]*webView // by device, the page it has on screen
 }
 
 // runServe serves the Claude sessions as a web page on this machine only.
@@ -184,6 +188,7 @@ func newLiveWeb(devices *remote.Devices) *webServer {
 		control:   ctl.set,
 		suggest:   func(ctx context.Context, ws webSession) (string, error) { return drv.Suggestion(ctx, ws.s.TmuxPaneID) },
 		usage:     newWebUsage(h.reg, h.usageOn),
+		drove:     attention.DriveFromWeb,
 		unqueue: func(ctx context.Context, ws webSession) (string, error) {
 			return drv.Unqueue(ctx, ws.s.TmuxPaneID, changedAt(ws), claude.ChatFile(&ws.s, ""))
 		},
@@ -395,6 +400,7 @@ func (s *webServer) sendText(w http.ResponseWriter, r *http.Request) {
 			sendError(w, err)
 			return
 		}
+		s.fromWeb(in.Pane)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -406,7 +412,18 @@ func (s *webServer) sendText(w http.ResponseWriter, r *http.Request) {
 		sendError(w, err)
 		return
 	}
+	s.fromWeb(in.Pane)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *webServer) fromWeb(pane string) {
+	if s.drove != nil && pane != "" {
+		push := ""
+		if s.pushes != nil {
+			push = s.pushes()
+		}
+		s.drove(pane, push)
+	}
 }
 
 // driveError answers a failed pane action in its own words: 400 for a request that makes no
@@ -453,6 +470,7 @@ func (s *webServer) answerPrompt(w http.ResponseWriter, r *http.Request) {
 		driveError(w, err)
 		return
 	}
+	s.fromWeb(in.Pane)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -565,6 +583,7 @@ func (s *webServer) started(w http.ResponseWriter) func(pane string, err error) 
 			actionError(w, err)
 			return
 		}
+		s.fromWeb(pane)
 		writeJSON(w, struct {
 			PaneID string `json:"pane_id"`
 		}{pane})

@@ -110,24 +110,48 @@ func (t webTasks) steady() webTasks {
 	return t
 }
 
-// watching notes a signed-in page that is on screen, for as long as its request lasts.
-func (s *webServer) watching() (done func()) {
-	s.visible.Add(1)
+// webView is what a device's page has on screen.
+type webView struct {
+	held int       // its requests under way
+	last time.Time // when the last one ended
+	pane string    // the session that is open, "" for the list
+}
+
+// watching notes that device has a page on screen with pane open, for as long as its request lasts.
+func (s *webServer) watching(device, pane string) (done func()) {
+	s.viewMu.Lock()
+	defer s.viewMu.Unlock()
+	if s.views == nil {
+		s.views = map[string]*webView{}
+	}
+	v := s.views[device]
+	if v == nil {
+		v = &webView{}
+		s.views[device] = v
+	}
+	v.held++
+	v.pane = pane
 	return func() {
-		s.visibleAt.Store(time.Now().UnixNano())
-		s.visible.Add(-1)
+		s.viewMu.Lock()
+		defer s.viewMu.Unlock()
+		v.held--
+		v.last = time.Now()
 	}
 }
 
-// pageVisible reports whether a signed-in page is on screen, where a notification would only
-// repeat what it shows.
-func (s *webServer) pageVisible() bool {
-	return s.visible.Load() > 0 || time.Since(time.Unix(0, s.visibleAt.Load())) < webVisibleFor
+// looksAt reports whether device has pane's session, or the list of them all, on screen: a
+// notification would only repeat what it shows.
+func (s *webServer) looksAt(device, pane string) bool {
+	s.viewMu.Lock()
+	defer s.viewMu.Unlock()
+	v := s.views[device]
+	return v != nil && (v.held > 0 || time.Since(v.last) < webVisibleFor) && (v.pane == "" || v.pane == pane)
 }
 
 func (s *webServer) readState(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("visible") != "" {
-		defer s.watching()()
+		device, _ := r.Context().Value(signedInAs{}).(string)
+		defer s.watching(device, r.FormValue("open"))()
 	}
 	var (
 		body []byte
