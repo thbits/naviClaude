@@ -19,6 +19,7 @@ type remoteControl interface {
 	Status(context.Context) remote.Status
 	Up(context.Context, func(string)) (remote.Status, error)
 	UpNewAddress(context.Context, func(string)) (remote.Status, error)
+	UpNewName(context.Context, func(string)) (remote.Status, error)
 	Stop(context.Context) error
 	Link(remote.Status) (string, error)
 	Check(context.Context) remote.Check
@@ -43,7 +44,7 @@ func remoteMain(ctx context.Context, args []string, api remoteControl, stdout, s
 	fs := flag.NewFlagSet("remote", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: naviclaude remote [status|check|start|stop|devices|allow NUMBER|remove DEVICE|remove all] [--link] [--new-address]")
+		fmt.Fprintln(stderr, "Usage: naviclaude remote [status|check|start|stop|devices|allow NUMBER|remove DEVICE|remove all] [--link] [--new-address] [--new-name]")
 		fmt.Fprintln(stderr, "  status  say whether a phone can reach naviClaude; exit 0 only when it can")
 		fmt.Fprintln(stderr, "  check   try the public address from here, and say which part fails; exit 0 when it answers")
 		fmt.Fprintln(stderr, "  start   open the tunnel and print its address; interrupted, it stops what it started")
@@ -53,9 +54,11 @@ func remoteMain(ctx context.Context, args []string, api remoteControl, stdout, s
 		fmt.Fprintln(stderr, "  remove  sign a device out, by its id in the list, or all of them")
 		fmt.Fprintln(stderr, "  --link  with start: print a link that adds one device, once, within ten minutes")
 		fmt.Fprintln(stderr, "  --new-address  with start: when the address the phones know cannot be kept, take a new one")
+		fmt.Fprintln(stderr, "  --new-name     with start: give the address a new name; every phone has to scan again")
 	}
 	link := fs.Bool("link", false, "with start: print the sign-in link instead of the address")
 	newAddress := fs.Bool("new-address", false, "with start: take a new address when the old one cannot be kept")
+	newName := fs.Bool("new-name", false, "with start: give the address a new name")
 	action := "status"
 	if len(args) > 0 && len(args[0]) > 0 && args[0][0] != '-' {
 		action, args = args[0], args[1:]
@@ -70,7 +73,7 @@ func remoteMain(ctx context.Context, args []string, api remoteControl, stdout, s
 	if action == "allow" || action == "remove" {
 		want = 1
 	}
-	if fs.NArg() != want || ((*link || *newAddress) && action != "start") {
+	if fs.NArg() != want || ((*link || *newAddress || *newName) && action != "start") || (*newAddress && *newName) {
 		fs.Usage()
 		return exitUsage
 	}
@@ -119,6 +122,9 @@ func remoteMain(ctx context.Context, args []string, api remoteControl, stdout, s
 		open := api.Up
 		if *newAddress {
 			open = api.UpNewAddress
+		}
+		if *newName {
+			open = api.UpNewName
 		}
 		s, err := open(ctx, func(step string) { fmt.Fprintln(stderr, step+"…") })
 		var change *remote.AddressChange

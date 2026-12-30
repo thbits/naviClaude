@@ -2,7 +2,6 @@ package remote
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -82,13 +81,34 @@ func loopbackPort(target string) int {
 	return n
 }
 
-var randomName = regexp.MustCompile(`^[0-9a-f]{16}$`)
+var (
+	hexName     = regexp.MustCompile(`^[0-9a-f]{16}$`) // what we made before names had the brand
+	brandSuffix = regexp.MustCompile(`^[a-z2-7]{8}$`)
+)
+
+// newRouteName makes the name the address starts with. 40 random bits: hosts are in public
+// certificate logs, so a name anybody can guess would list who runs naviClaude.
+func newRouteName() string {
+	for {
+		if n := Profile + "-" + strings.ToLower(rand.Text()[:8]); ourName(n) {
+			return n
+		}
+	}
+}
+
+// ourName reports a name we made. The digit tells it from one somebody chose, such as naviclaude-frontend.
+func ourName(name string) bool {
+	if s, ok := strings.CutPrefix(name, Profile+"-"); ok {
+		return brandSuffix.MatchString(s) && strings.ContainsAny(s, "234567")
+	}
+	return hexName.MatchString(name)
+}
 
 // stale reports a route of the kind we make, a random name to a port of this computer, that
 // leads nowhere now. Left in the file it would serve whatever opens that port later.
 func stale(name string, route any) bool {
 	port := loopbackPort(routeTarget(route))
-	return randomName.MatchString(name) && port != 0 && !listening(port)
+	return ourName(name) && port != 0 && !listening(port)
 }
 
 // ensureRoute makes the file route a name to our port and returns that name, and drops the
@@ -119,12 +139,7 @@ func ensureRoute(file, name string, port int) (string, error) {
 			}
 		}
 		if name == "" {
-			// 64 random bits: the name is the address, and nobody should guess it.
-			b := make([]byte, 8)
-			if _, err := rand.Read(b); err != nil {
-				return "", err
-			}
-			name = hex.EncodeToString(b)
+			name = newRouteName()
 		}
 		if t, ok := all[name].(map[string]any); ok {
 			t["target"] = target
@@ -135,7 +150,7 @@ func ensureRoute(file, name string, port int) (string, error) {
 	}
 	for _, n := range sortedNames(all) {
 		// A second random name to our port is a second address for the same page.
-		if n != keep && (stale(n, all[n]) || (randomName.MatchString(n) && routeTarget(all[n]) == target)) {
+		if n != keep && (stale(n, all[n]) || (ourName(n) && routeTarget(all[n]) == target)) {
 			delete(all, n)
 			changed = true
 		}

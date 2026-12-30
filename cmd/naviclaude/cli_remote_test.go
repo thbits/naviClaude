@@ -17,6 +17,7 @@ type fakeRemote struct {
 	ups     int
 	stops   int
 	fresh   int
+	renamed int
 	stopErr error
 	calls   []string
 	check   remote.Check
@@ -57,6 +58,10 @@ func (f *fakeRemote) UpNewAddress(ctx context.Context, progress func(string)) (r
 	if errors.As(f.upErr, &change) {
 		f.upErr = nil
 	}
+	return f.Up(ctx, progress)
+}
+func (f *fakeRemote) UpNewName(ctx context.Context, progress func(string)) (remote.Status, error) {
+	f.renamed++
 	return f.Up(ctx, progress)
 }
 func (f *fakeRemote) Stop(context.Context) error {
@@ -208,6 +213,22 @@ func TestRemoteStartNeedsAFlagForANewAddress(t *testing.T) {
 		t.Errorf("start --new-address: exit %d, out %q, new addresses taken %d", code, out, f.fresh)
 	}
 	for _, args := range [][]string{{"stop", "--new-address"}, {"status", "--new-address"}} {
+		g := &fakeRemote{}
+		if code, _, _ := runRemoteCmd(g, args...); code != exitUsage || g.stops+g.ups != 0 {
+			t.Errorf("%v: exit %d", args, code)
+		}
+	}
+}
+
+func TestRemoteStartTakesANewNameOnlyWhenAsked(t *testing.T) {
+	f := &fakeRemote{}
+	if code, _, _ := runRemoteCmd(f, "start"); code != 0 || f.renamed != 0 {
+		t.Errorf("start: exit %d, renamed %d", code, f.renamed)
+	}
+	if code, out, _ := runRemoteCmd(f, "start", "--new-name"); code != 0 || out != fakeAddress+"\n" || f.renamed != 1 {
+		t.Errorf("start --new-name: exit %d, out %q, renamed %d", code, out, f.renamed)
+	}
+	for _, args := range [][]string{{"stop", "--new-name"}, {"start", "--new-name", "--new-address"}} {
 		g := &fakeRemote{}
 		if code, _, _ := runRemoteCmd(g, args...); code != exitUsage || g.stops+g.ups != 0 {
 			t.Errorf("%v: exit %d", args, code)

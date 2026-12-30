@@ -11,8 +11,8 @@ import (
 	"rsc.io/qr"
 )
 
-// A link as long as a real one: a 16-character route, a tunnel host and a 26-character key.
-const testLink = "https://0123456789abcdef.abcdefghijkl.opentunnel.xyz/p/ABCDEFGHIJKLMNOPQRST"
+// A link as long as a real one: a route, a tunnel host and a one-time code.
+const testLink = "https://naviclaude-k7m2qxad.abcdefghijkl.opentunnel.xyz/p/ABCDEFGHIJKLMNOPQRST"
 
 // qrModules reads drawn rows back into modules: true is dark.
 func qrModules(t *testing.T, rows []string) [][]bool {
@@ -96,7 +96,7 @@ func TestRemoteReadyShowsTheCodeTheAddressAndTheWarning(t *testing.T) {
 			t.Fatalf("a row of the code is missing or cut:\n%s", view)
 		}
 	}
-	for _, want := range []string{"Remote", "● tunnel open", "https://0123456789abcdef.abcdefghijkl.opentunnel.xyz", remoteWarning, "stop tunnel", "devices", "copy link", "check", "Esc close"} {
+	for _, want := range []string{"Remote", "● tunnel open", "https://naviclaude-k7m2qxad.abcdefghijkl.opentunnel.xyz", remoteWarning, "stop tunnel", "devices", "copy link", "check", "Esc close"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
