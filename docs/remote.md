@@ -100,7 +100,7 @@ Quitting naviClaude does **not** stop it: the connection is meant to work while 
 
 naviClaude stops its own processes, also when it has lost its record of them: it finds the web server through its route and the tunnel service through OpenTunnel. A service of the `naviclaude` profile that you started yourself, with `opentunnel --profile naviclaude up` (which registers it to start at login) or in a terminal, is yours: naviClaude stops its web server, takes the route out, and says that your service still runs instead of calling it closed. `opentunnel --profile naviclaude down` ends it.
 
-The `naviclaude` profile is naviClaude's own. On every start and stop it drops the routes of that profile that have a random 16-character name and lead to a port of this computer where nothing answers, so that a stale route cannot serve whatever opens that port later. Routes you named yourself are left alone. To give up the tunnel and its address for good: `opentunnel --profile naviclaude delete --yes`.
+The `naviclaude` profile is naviClaude's own. On every start and stop it drops the routes of that profile that have a name naviClaude made (`naviclaude-` and 8 random characters, or 16 random characters from older versions) and lead to a port of this computer where nothing answers, so that a stale route cannot serve whatever opens that port later. Routes you named yourself are left alone. To give up the tunnel and its address for good: `opentunnel --profile naviclaude delete --yes`.
 
 ## The address stays the same
 
@@ -109,7 +109,7 @@ A phone keeps its sign-in, and a page saved to its home screen keeps working, on
 | Part | Made by | Kept in |
 |---|---|---|
 | `<host>`, as in `abcdefghijkl.opentunnel.xyz` | OpenTunnel, at random, when the tunnel is created. It cannot be chosen | `~/.local/share/opentunnel/naviclaude/` (`$XDG_DATA_HOME` if set): `tunnel.json`, `token`, `private-key.pem`, `certificate.pem`, `chain.pem` |
-| `<route>`, 16 random characters | naviClaude, the first time | `~/.config/naviclaude/remote-address.json`, with the host; a copy lies in the tunnel's own folder, so losing `~/.config/naviclaude` does not change it |
+| `<route>`, as in `naviclaude-k7m2qxad` | naviClaude, the first time: its name and 8 random characters, so that the address cannot be guessed. One made by an older version is 16 random characters, and stays | `~/.config/naviclaude/remote-address.json`, with the host; a copy lies in the tunnel's own folder, so losing `~/.config/naviclaude` does not change it |
 
 **What does not change it:** closing and opening, quitting, a reboot, sleep, another network, a port other than 8377, updating naviClaude or OpenTunnel, weeks or months unused (the tunnel does not expire; only its certificate lapses and is renewed on the next use), losing `remote.json`, a route added by hand to the same port, `opentunnel --profile naviclaude down`.
 
@@ -119,7 +119,9 @@ A phone keeps its sign-in, and a page saved to its home screen keeps working, on
 - OpenTunnel has another tunnel under the profile. Put the files of the old one back.
 - OpenTunnel answers that the tunnel no longer exists (`bad_token`): it was deleted, for example with `opentunnel --profile naviclaude delete --yes` here or on a computer that shared its files. That address is gone for good.
 
-To go on with a new address, press `a` in the popup, or run `naviclaude remote start --new-address`. Every phone then has to scan the new code. For a tunnel that no longer exists, naviClaude first has OpenTunnel remove its files, which is the only way it will make a new one.
+**To change the name yourself,** for one that starts with `naviclaude-` or because the old one got around: `naviclaude remote start --new-name`. The host stays, the old address stops answering, and every phone has to scan the new code, add the page to its home screen and turn on notifications again. If it fails half way, the old name stays.
+
+When the old address cannot be kept, to go on with a new one, press `a` in the popup, or run `naviclaude remote start --new-address`. Every phone then has to scan the new code. For a tunnel that no longer exists, naviClaude first has OpenTunnel remove its files, which is the only way it will make a new one.
 
 If `remote-address.json` cannot be read, naviClaude says so and opens nothing; mend it, or delete it to go on with the address OpenTunnel has now.
 
@@ -146,6 +148,7 @@ naviclaude remote devices        # who can sign in, and who asks to
 naviclaude remote allow 47       # lets in the device that shows 47
 naviclaude remote remove <id>    # signs a device out; "all" for every one
 naviclaude remote start --new-address  # only when the old address cannot be kept: see above
+naviclaude remote start --new-name     # a new name for the address; every phone has to scan again
 naviclaude remote stop          # closes it
 ```
 

@@ -412,15 +412,21 @@ func (m *Manager) SignOut(id string) error { return m.Devices.Remove(id) }
 // creates the tunnel the first time, and changes nothing that already works. It never
 // changes the address the phones know: that fails with an AddressChange instead.
 func (m *Manager) Up(ctx context.Context, progress func(string)) (Status, error) {
-	return m.up(ctx, progress, false)
+	return m.up(ctx, progress, false, false)
 }
 
 // UpNewAddress is Up for when the old address cannot be kept and the user said to go on.
 func (m *Manager) UpNewAddress(ctx context.Context, progress func(string)) (Status, error) {
-	return m.up(ctx, progress, true)
+	return m.up(ctx, progress, true, false)
 }
 
-func (m *Manager) up(ctx context.Context, progress func(string), fresh bool) (s Status, err error) {
+// UpNewName is Up with a new name in front of the same host, which the user asked for: every
+// phone has to scan again, and the old address stops answering.
+func (m *Manager) UpNewName(ctx context.Context, progress func(string)) (Status, error) {
+	return m.up(ctx, progress, false, true)
+}
+
+func (m *Manager) up(ctx context.Context, progress func(string), fresh, rename bool) (s Status, err error) {
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -444,9 +450,18 @@ func (m *Manager) up(ctx context.Context, progress func(string), fresh bool) (s 
 	had := st
 	defer func() {
 		if err != nil {
+			if rename && had.Route != "" && st.Port != 0 {
+				// The phones still know the old name: it goes back on record and in the routes.
+				st.Route = had.Route
+				_ = m.remember(addr)
+				_, _ = ensureRoute(m.RouteFile, st.Route, st.Port)
+			}
 			s = m.undo(&st, had)
 		}
 	}()
+	if rename {
+		st.Route = newRouteName()
+	}
 	if _, err := m.Devices.Access(); err != nil {
 		return s, err // nobody could sign in
 	}

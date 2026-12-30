@@ -382,7 +382,7 @@ func TestUpStartsBothAndStopEndsThem(t *testing.T) {
 	if s.Health != Open || !s.Server || s.Foreign || s.Port != f.Port {
 		t.Fatalf("after Up: %+v", s)
 	}
-	if !regexp.MustCompile(`^https://[0-9a-f]{16}\.` + regexp.QuoteMeta(fakeHost) + `$`).MatchString(s.Address) {
+	if !regexp.MustCompile(`^https://naviclaude-[a-z2-7]{8}\.` + regexp.QuoteMeta(fakeHost) + `$`).MatchString(s.Address) {
 		t.Errorf("address = %q", s.Address)
 	}
 	link, err := f.Link(s)
@@ -712,7 +712,7 @@ func TestParseTunnel(t *testing.T) {
 func TestEnsureRoute(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "opentunnel", "naviclaude.toml")
 	name, err := ensureRoute(file, "", 8377)
-	if err != nil || !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(name) || mode(t, file) != 0o600 {
+	if err != nil || !regexp.MustCompile(`^naviclaude-[a-z2-7]{8}$`).MatchString(name) || mode(t, file) != 0o600 {
 		t.Fatalf("name %q, err %v", name, err)
 	}
 	before, _ := os.Stat(file)
@@ -785,6 +785,109 @@ func TestEnsureRoute(t *testing.T) {
 	if b, _ := os.ReadFile(file); string(b) != "routes = nonsense" {
 		t.Error("a file that does not parse was overwritten")
 	}
+}
+
+// Names we make carry the brand and a digit, so that ours are told from a route somebody named.
+func TestRouteNames(t *testing.T) {
+	seen := map[string]bool{}
+	for range 200 {
+		n := newRouteName()
+		if !ourName(n) || seen[n] {
+			t.Fatalf("made %q, seen before: %v", n, seen[n])
+		}
+		seen[n] = true
+	}
+	for name, want := range map[string]bool{
+		"0123456789abcdef": true, "ffffffffffffffff": true, // made before names had the brand
+		"naviclaude-k7m2qxad": true,
+		"naviclaude":          false, "naviclaude-frontend": false, "naviclaude-k7m2qxadd": false, "k7m2qxad": false, "@": false,
+	} {
+		if ourName(name) != want {
+			t.Errorf("ourName(%q) = %v", name, !want)
+		}
+	}
+	// Left behind, one of ours leads nowhere and goes; the one somebody named stays.
+	file := filepath.Join(t.TempDir(), "naviclaude.toml")
+	if err := os.WriteFile(file, []byte("[routes]\nnaviclaude-frontend = \"127.0.0.1:1\"\nnaviclaude-k7m2qxad = \"127.0.0.1:1\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := pruneRoutes(file); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "[routes]\nnaviclaude-frontend = \"127.0.0.1:1\"\n" {
+		t.Errorf("after pruning:\n%s", b)
+	}
+}
+
+// A new name is taken only when asked for. The old one stops answering, the tunnel is the
+// same, and a start that fails half way leaves the address the phones know.
+func TestUpNewName(t *testing.T) {
+	const old = "0123456789abcdef"
+	oldAddress := "https://" + old + "." + fakeHost
+	opened := func(t *testing.T) fixture {
+		t.Helper()
+		f := newFixture(t)
+		f.touch(t, "host")
+		if err := os.MkdirAll(f.StateDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		was := fmt.Sprintf(`{"wanted":false,"port":%d,"route":"%s"}`, f.Port, old)
+		if err := os.WriteFile(filepath.Join(f.StateDir, stateFile), []byte(was), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s, _ := f.up(t); s.Address != oldAddress {
+			t.Fatalf("address = %q", s.Address)
+		}
+		return f
+	}
+	routed := func(t *testing.T, f fixture) []string {
+		t.Helper()
+		all, err := readRoutes(f.RouteFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sortedNames(all)
+	}
+	t.Run("while open", func(t *testing.T) {
+		f := opened(t)
+		s, err := f.UpNewName(context.Background(), nil)
+		name := strings.TrimPrefix(strings.TrimSuffix(s.Address, "."+fakeHost), "https://")
+		if err != nil || s.Health != Open || !strings.HasPrefix(name, "naviclaude-") {
+			t.Fatalf("status %+v, err %v", s, err)
+		}
+		if got := routed(t, f); len(got) != 1 || got[0] != name {
+			t.Errorf("routes = %q, want only %q", got, name)
+		}
+		if got := f.addressOnRecord(t); got != (addressRecord{Host: fakeHost, Route: name}) {
+			t.Errorf("on record: %+v", got)
+		}
+		if f.count("creates") != 0 || f.count("server-starts") != 1 || f.count("tunnel-starts") != 1 {
+			t.Error("the tunnel was made again, or something was restarted")
+		}
+		if again, _ := f.up(t); again.Address != s.Address {
+			t.Errorf("address %q -> %q at the next start", s.Address, again.Address)
+		}
+	})
+	t.Run("given up before it answers", func(t *testing.T) {
+		f := opened(t)
+		f.touch(t, "ask-eof")
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		s, err := f.UpNewName(ctx, func(step string) {
+			if strings.HasPrefix(step, "Waiting for the address") {
+				cancel()
+			}
+		})
+		if err == nil || s.Address != oldAddress {
+			t.Fatalf("status %+v, err %v", s, err)
+		}
+		if got := routed(t, f); len(got) != 1 || got[0] != old {
+			t.Errorf("routes = %q, want the old name back", got)
+		}
+		if got := f.addressOnRecord(t); got != (addressRecord{Host: fakeHost, Route: old}) {
+			t.Errorf("on record: %+v", got)
+		}
+	})
 }
 
 // The record can be lost while both processes run. They must be found again: never called
