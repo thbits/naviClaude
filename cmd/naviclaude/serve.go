@@ -86,7 +86,8 @@ type webServer struct {
 
 	held   atomic.Int32 // requests being held
 	viewMu sync.Mutex
-	views  map[string]*webView // by device, the page it has on screen
+	here   map[string]int                 // by device, its held requests that came to this computer's own address
+	views  map[string]map[string]*webView // by device and pane, what its windows have on screen; pane "" is the list
 }
 
 // runServe serves the Claude sessions as a web page on this machine only.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"hash/fnv"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"os"
@@ -21,13 +22,14 @@ import (
 // request is then held until there is something new, so nothing is sent while nothing happens.
 
 const (
-	webMaxWait    = 25 * time.Second // under the server's read timeout, which ends a held request
-	webMaxHeld    = 24               // requests held at a time; any more are answered at once
-	webStateTick  = 500 * time.Millisecond
-	webChatTick   = 100 * time.Millisecond // a stat of the transcript
-	webTasksTick  = time.Second
-	webVisibleFor = 5 * time.Second // how long a page counts as on screen after its last request
-	webGzipMin    = 1 << 10
+	webMaxWait     = 25 * time.Second // under the server's read timeout, which ends a held request
+	webMaxHeld     = 24               // requests held at a time; any more are answered at once
+	webMaxHeldHere = 4                // of these by one browser on this computer, which has six connections for all its windows
+	webStateTick   = 500 * time.Millisecond
+	webChatTick    = 100 * time.Millisecond // a stat of the transcript
+	webTasksTick   = time.Second
+	webVisibleFor  = 5 * time.Second // how long a page counts as on screen after its last request
+	webGzipMin     = 1 << 10
 )
 
 // hold asks changed every tick until it says yes, the wait the request asked for is over or the
@@ -43,6 +45,12 @@ func (s *webServer) hold(r *http.Request, every time.Duration, changed func() bo
 		return false, false
 	}
 	defer s.held.Add(-1)
+	if device, _ := r.Context().Value(signedInAs{}).(string); device != "" && isLoopbackHost(r.Host) {
+		if !s.holdHere(device, 1) {
+			return false, false
+		}
+		defer s.holdHere(device, -1)
+	}
 	over := time.NewTimer(wait)
 	defer over.Stop()
 	tick := time.NewTicker(every)
@@ -60,6 +68,21 @@ func (s *webServer) hold(r *http.Request, every time.Duration, changed func() bo
 			}
 		}
 	}
+}
+
+// holdHere counts device's held requests on this computer's plain address up or down, and
+// refuses one too many: with all its connections held, the browser could not even send a message.
+func (s *webServer) holdHere(device string, by int) bool {
+	s.viewMu.Lock()
+	defer s.viewMu.Unlock()
+	if by > 0 && s.here[device] >= webMaxHeldHere {
+		return false
+	}
+	if s.here == nil {
+		s.here = map[string]int{}
+	}
+	s.here[device] += by
+	return true
 }
 
 // withRev writes v, a JSON object, with a "rev" member first: a hash of steady, which is v
@@ -110,11 +133,14 @@ func (t webTasks) steady() webTasks {
 	return t
 }
 
-// webView is what a device's page has on screen.
+// webView is one session, or the list, that a device has on screen.
 type webView struct {
-	held int       // its requests under way
+	held int       // the requests under way that say so
 	last time.Time // when the last one ended
-	pane string    // the session that is open, "" for the list
+}
+
+func (v *webView) onScreen() bool {
+	return v != nil && (v.held > 0 || time.Since(v.last) < webVisibleFor)
 }
 
 // watching notes that device has a page on screen with pane open, for as long as its request lasts.
@@ -122,15 +148,20 @@ func (s *webServer) watching(device, pane string) (done func()) {
 	s.viewMu.Lock()
 	defer s.viewMu.Unlock()
 	if s.views == nil {
-		s.views = map[string]*webView{}
+		s.views = map[string]map[string]*webView{}
 	}
-	v := s.views[device]
+	views := s.views[device]
+	if views == nil {
+		views = map[string]*webView{}
+		s.views[device] = views
+	}
+	maps.DeleteFunc(views, func(_ string, v *webView) bool { return !v.onScreen() })
+	v := views[pane]
 	if v == nil {
 		v = &webView{}
-		s.views[device] = v
+		views[pane] = v
 	}
 	v.held++
-	v.pane = pane
 	return func() {
 		s.viewMu.Lock()
 		defer s.viewMu.Unlock()
@@ -144,8 +175,7 @@ func (s *webServer) watching(device, pane string) (done func()) {
 func (s *webServer) looksAt(device, pane string) bool {
 	s.viewMu.Lock()
 	defer s.viewMu.Unlock()
-	v := s.views[device]
-	return v != nil && (v.held > 0 || time.Since(v.last) < webVisibleFor) && (v.pane == "" || v.pane == pane)
+	return s.views[device][pane].onScreen() || s.views[device][""].onScreen()
 }
 
 func (s *webServer) readState(w http.ResponseWriter, r *http.Request) {

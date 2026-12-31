@@ -55,7 +55,7 @@ The code is drawn dark on light whatever your theme, with its margin, so that a 
 
 ## On the phone
 
-The list is the dashboard's: the same groups, order, folds and marks, and a fold on either side shows on the other. The magnifier searches open and closed sessions. The ring beside it is how much of the 5-hour limit is used; tap it for every limit of the account, the weekly ones and paid extra usage included, with when each resets. The numbers are the dashboard's, refreshed while the page is open, and `usage_line: false` hides the ring as well. In a session:
+The list is the dashboard's: the same groups, order, folds and marks, and a fold on either side shows on the other. A session in grouped tmux sessions is listed once, under the first of them. The magnifier searches open and closed sessions. The ring beside it is how much of the 5-hour limit is used; tap it for every limit of the account, the weekly ones and paid extra usage included, with when each resets. The numbers are the dashboard's, refreshed while the page is open, and `usage_line: false` hides the ring as well. In a session:
 
 - **Send while Claude works.** The message is queued; **Take back** returns it to the box as long as Claude has not read it.
 - **Photos and files** (`+`). They are saved in naviClaude's cache folder on this computer (`~/Library/Caches/naviclaude/uploads/` on a Mac), readable only by you, and Claude reads them without asking. Files there older than 30 days are deleted.

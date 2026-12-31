@@ -62,6 +62,10 @@ export function drawChrome() {
     chat.gone = gone;
     note(gone ? "This session is no longer running. You can resume it from Closed." : "");
   }
+  if (r?.id) { // tmux gives the same pane ids again after a restart
+    if (chat.session && chat.session !== r.id && chat.pid !== r.pid) note("The session you had open has ended. Another one runs in its place now.");
+    chat.pid = r.pid;
+  }
   // An idle Claude has read all there was; a command such as /compact never shows up as a message.
   if (!chat.agent && ["idle", "done"].includes(r?.status)) for (const p of pending.get(chatKey(chat)) ?? []) if (p.label !== "sending" && Date.now() - p.at > 15000) dropPending(chat, p);
   drawNow(r);
@@ -105,7 +109,10 @@ export const messages = follow(async (signal) => {
   const c = chat;
   const id = c && rowOf(c.pane)?.id;
   if (!id) return 500;
-  if (c.session !== id) c.offset = -1; // /clear gives the pane a new session
+  if (c.session !== id) { // /clear gives the pane a new session
+    if (c.session) dropSent(c);
+    c.offset = -1;
+  }
   const asked = Date.now();
   try {
     const r = await api(query("/api/chat", { pane: c.pane, session: id, agent: c.agent, offset: c.offset, wait: c.offset < 0 ? undefined : 25 }), null, signal);
@@ -126,12 +133,11 @@ export const messages = follow(async (signal) => {
     c.offset = r.end;
     if (r.items?.length) {
       log.querySelector(".hint")?.remove();
+      append(r.items); // first, or the chat would count as empty for a moment
       settle(r.items);
-      append(r.items);
     }
     if (first || r.reset) drawPending();
-    if (!c.blocks.length && !log.querySelector(".hint, .pending")) log.append(el("p.hint", null, c.agent ? "This agent hasn't said anything yet."
-      : store.copies.has(c.pane) ? "Claude has the whole conversation in this copy. It shows here once you send a message." : "Nothing here yet. Send the first message below."));
+    hint();
     if (first || r.reset) { drawChrome(); tasks.kick(); }
     if (first || r.items?.some((i) => i.kind === "edit")) loadChanges();
     if (stick) toEnd();
@@ -143,6 +149,13 @@ export const messages = follow(async (signal) => {
     return 1500;
   }
 });
+
+// hint says why the chat is empty.
+function hint() {
+  if (chat.blocks.length || log.querySelector(".hint, .pending")) return;
+  log.append(el("p.hint", null, chat.agent ? "This agent hasn't said anything yet."
+    : store.copies.has(chat.pane) ? "Claude has the whole conversation in this copy. It shows here once you send a message." : "Nothing here yet. Send the first message below."));
+}
 
 // Messages on their way, by chat: they outlive leaving it, and go once the transcript has them.
 const pending = new Map();
@@ -158,6 +171,11 @@ export function dropPending(c, p) { // without p, all of them
   pending.set(chatKey(c), p ? (pending.get(chatKey(c)) ?? []).filter((x) => x !== p) : []);
   drawPending();
 }
+// dropSent drops those that went to the session before this one: its transcript is not read any more.
+function dropSent(c) {
+  pending.set(chatKey(c), (pending.get(chatKey(c)) ?? []).filter((p) => p.label === "sending"));
+  drawPending();
+}
 export function drawPending() {
   for (const b of log.querySelectorAll(".pending")) b.remove();
   const list = (chat && pending.get(chatKey(chat))) ?? [];
@@ -168,6 +186,7 @@ export function drawPending() {
     bubble.append(el("time", null, p.label), p.takeBack ? el("button.link", { type: "button", onclick: (e) => p.takeBack(e.target) }, "Take back") : "");
     log.insertBefore(bubble, chat.nowNode ?? null);
   }
+  if (!list.length && chat?.session) hint();
 }
 // settle drops what these items show has arrived. Times are the Mac's on both sides.
 function settle(items) {

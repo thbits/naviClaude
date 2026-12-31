@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -46,6 +47,7 @@ type webHub struct {
 	sidebar   ui.SidebarModel
 	sessions  []*session.Session
 	at        time.Time     // when sessions were detected
+	acted     int           // counts the actions that made the list stale
 	err       error         // why the last detection failed
 	detecting chan struct{} // closed when the detection under way ends
 	details   map[string]webDetail
@@ -193,11 +195,20 @@ func (h *webHub) refresh(maxAge, patience time.Duration) {
 // detect runs one detection pass, hands the Claude sessions to the sidebar model and starts
 // reading their details.
 func (h *webHub) detect(done chan struct{}) {
-	all, err := h.scan()
+	all, err := h.scanAfterActions()
+	if errors.Is(err, tmux.ErrNoServer) {
+		all, err = nil, nil // without tmux no session runs, which is no failure
+	}
 	var list []*session.Session
 	var hist harness.HistoryProvider
+	listed := map[string]bool{}
 	for _, s := range all {
 		if hn, ok := h.reg.For(s); ok && hn.Info().Name == claude.Name {
+			// Grouped tmux sessions share their panes, and the page tells sessions apart by pane.
+			if listed[s.TmuxPaneID] {
+				continue
+			}
+			listed[s.TmuxPaneID] = true
 			list = append(list, s)
 			hist, _ = harness.AsHistory(hn)
 		}
@@ -241,6 +252,23 @@ func (h *webHub) detect(done chan struct{}) {
 	close(done)
 	if err == nil {
 		h.loadDetails(list)
+	}
+}
+
+// scanAfterActions detects the sessions, again when one was acted on meanwhile: who waits for
+// the list wants it as it is after that.
+func (h *webHub) scanAfterActions() ([]*session.Session, error) {
+	for {
+		h.mu.Lock()
+		acted := h.acted
+		h.mu.Unlock()
+		all, err := h.scan()
+		h.mu.Lock()
+		same := h.acted == acted
+		h.mu.Unlock()
+		if same {
+			return all, err
+		}
 	}
 }
 

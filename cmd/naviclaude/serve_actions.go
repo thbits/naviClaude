@@ -188,6 +188,8 @@ func groupName(name string) (string, error) {
 		return "", errRefused("name the tmux session to use")
 	case strings.ContainsAny(name, ":.") || name != session.PlainLine(name) || len(name) > 100:
 		return "", errRefused("tmux session names can't contain ':' or '.'")
+	case strings.HasPrefix(name, "$") || strings.HasPrefix(name, "=") || strings.HasSuffix(name, ";"):
+		return "", errRefused("tmux session names can't start with '$' or '=', or end with ';'") // tmux would not take it for a name
 	}
 	return name, nil
 }
@@ -195,6 +197,7 @@ func groupName(name string) (string, error) {
 // stale makes the next request detect the sessions again, after something changed them.
 func (h *webHub) stale() {
 	h.mu.Lock()
+	h.acted++
 	h.at = time.Time{}
 	h.closedAt = time.Time{}
 	h.mu.Unlock()

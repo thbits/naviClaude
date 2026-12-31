@@ -3,6 +3,7 @@ package tmux
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,9 @@ import (
 	"strconv"
 	"strings"
 )
+
+// ErrNoServer means that no tmux server is running, so there are no panes.
+var ErrNoServer = errors.New("no tmux server is running")
 
 // Client wraps tmux CLI commands via os/exec.
 type Client struct{}
@@ -68,10 +72,25 @@ func (c *Client) ListPanes() ([]PaneInfo, error) {
 		"#{pane_title}" + FieldSep +
 		"#{pane_current_path}"
 	out, err := exec.Command("tmux", "list-panes", "-a", "-F", format).Output()
+	if noServer(err) {
+		return nil, fmt.Errorf("tmux list-panes: %w", ErrNoServer)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("tmux list-panes: %w", err)
 	}
 	return ParsePanes(string(out))
+}
+
+// noServer reports whether a tmux command failed because no server runs. tmux says so in one
+// of two ways: its socket was never made, or nothing listens on it any more.
+func noServer(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	said := string(exit.Stderr)
+	return strings.Contains(said, "no server running") ||
+		(strings.Contains(said, "error connecting to") && strings.Contains(said, "No such file"))
 }
 
 // CapturePaneOutput captures a pane's full scrollback and visible rows with ANSI

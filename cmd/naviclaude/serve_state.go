@@ -32,6 +32,7 @@ type webGroup struct {
 type webRow struct {
 	PaneID       string        `json:"pane_id"`
 	ID           string        `json:"id"`
+	PID          int           `json:"pid"` // tells another Claude in a reused pane from this one after a /clear
 	Title        string        `json:"title"`
 	Name         string        `json:"name"` // what other sessions call it, "" before it has one
 	Summary      string        `json:"summary"`
@@ -122,6 +123,7 @@ func (h *webHub) row(r ui.OutlineRow) webRow {
 	row := webRow{
 		PaneID:       s.TmuxPaneID,
 		ID:           s.ID,
+		PID:          s.PID,
 		Title:        r.Title,
 		Name:         s.PeerName,
 		Summary:      clipLine(s.Summary, webSummaryMax),

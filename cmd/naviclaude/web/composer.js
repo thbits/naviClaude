@@ -37,9 +37,24 @@ export function openComposer() {
   for (const id of ["mode", "model", "offer"]) $(id).hidden = true;
 }
 
+// forgetOther empties the box when another Claude runs in the pane than the one it was filled for,
+// as after a tmux restart. The draft stays saved for its own session.
+function forgetOther(c, r) {
+  if (!r?.id) return;
+  const b = boxOf(c);
+  if (b.key && b.pid !== r.pid && b.key !== r.id + " " + (c.agent ?? "")) {
+    boxes.delete(chatKey(c));
+    text.value = "";
+    dropPending(c);
+    drawFiles();
+  }
+  boxOf(c).pid = r.pid;
+}
+
 // drawComposer fits the message box to the session's state.
 export function drawComposer(r) {
   const c = current();
+  forgetOther(c, r);
   const b = boxOf(c);
   const key = r?.id ? r.id + " " + (c.agent ?? "") : b.key;
   if (r && (key !== b.key || b.text === null)) { // a new session gets its id late, and /clear changes it: the draft moves along
@@ -96,6 +111,7 @@ box.addEventListener("submit", async (e) => {
   const files = b.files;
   const typed = text.value;
   const title = rowOf(c.pane)?.title;
+  const to = at();
   const message = [typed.trim(), ...files.map((f) => "@" + f.path)].filter(Boolean).join(" "); // Claude reads an @ file without asking first
   b.sending = true;
   c.offered = ""; // it was about the turn before this message
@@ -107,8 +123,9 @@ box.addEventListener("submit", async (e) => {
   $("slash").hidden = true;
   drawChrome();
   try {
-    await api("/api/send", { ...at(), text: message });
+    await api("/api/send", { ...to, text: message });
     if (b.key) saveDraft(b.key, b.text); // what was typed meanwhile
+    if (to.session && rowOf(c.pane)?.id !== to.session) { dropPending(c, sent); refresh(); return; } // it was a /clear
     const queued = rowOf(c.pane)?.status === "working" && !c.agent;
     sent.label = queued ? "queued" : "sent";
     if (queued) sent.takeBack = (button) => takeBack(c, button);
@@ -116,6 +133,7 @@ box.addEventListener("submit", async (e) => {
     refresh();
   } catch (err) {
     dropPending(c, sent);
+    if (boxOf(c) !== b) { note("Not sent to “" + title + "”: it has ended. " + err.message, true); return; } // the box is another session's now
     b.files = [...files, ...b.files];
     setText(c, [typed, b.text].filter(Boolean).join("\n"));
     drawFiles();
