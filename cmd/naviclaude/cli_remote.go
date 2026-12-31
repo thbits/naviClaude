@@ -135,7 +135,7 @@ func remoteMain(ctx context.Context, args []string, api remoteControl, stdout, s
 			return 1
 		}
 		if errors.Is(err, remote.ErrNoTunnel) {
-			fmt.Fprintln(stderr, "naviclaude remote: OpenTunnel is not installed. Install it with: "+remote.InstallHint)
+			fmt.Fprintf(stderr, "naviclaude remote: %v. Install it with: %s\n", err, remote.InstallHint)
 			return 1
 		}
 		if err != nil {

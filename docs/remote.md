@@ -17,7 +17,7 @@ Open naviClaude on your phone: the same sessions as the dashboard, in a browser,
 
 Press `R` in the dashboard. A popup brings the connection up and shows a QR code; scan it with the phone's camera, tap **Connect this device**, and press `y` here when both show the same number.
 
-The connection goes through [OpenTunnel](https://github.com/anomalyco/opentunnel), which naviClaude does not ship. Without it the popup says so and shows the command:
+The connection goes through [OpenTunnel](https://github.com/anomalyco/opentunnel). If you have it installed (on `PATH` or in `~/.local/bin`), naviClaude uses yours. If not, the first `R` downloads it from its GitHub releases (3 MB): the exact version this naviClaude was tested with, run only when its checksum matches. An update of naviClaude brings the version it needs the same way; when that cannot be downloaded, the one you have goes on working. When the first download fails, the popup says why and shows how to install it yourself:
 
 ```sh
 brew install anomalyco/tap/opentunnel
@@ -159,6 +159,7 @@ naviclaude remote stop          # closes it
 |---|---|
 | The web server | `naviclaude serve --addr 127.0.0.1:8377`; another free port when 8377 is taken |
 | The tunnel service | `opentunnel --profile naviclaude serve`; the profile keeps it apart from tunnels of your own |
+| The OpenTunnel it downloaded, if you had none | `~/.local/share/naviclaude/opentunnel/<version>/opentunnel` (`$XDG_DATA_HOME` if set). It is not on your `PATH`: for the `opentunnel` commands on this page, use this full path. Uninstalling naviClaude leaves it; delete the folder |
 | The devices that can sign in | `~/.config/naviclaude/web-devices.json` |
 | The route to the web server | `~/.config/opentunnel/naviclaude.toml` (`$XDG_CONFIG_HOME` if set) |
 | The address the phones know | `~/.config/naviclaude/remote-address.json`: host and route name, readable only by you |

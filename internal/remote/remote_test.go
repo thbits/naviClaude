@@ -34,6 +34,12 @@ func TestMain(m *testing.M) {
 			fakeServer(dir, os.Args[len(os.Args)-1])
 		case "--profile":
 			fakeTunnel(dir, os.Args[3])
+		case "--version":
+			note(dir, "version-runs", "")
+			if has(dir, "blocked") {
+				os.Exit(1)
+			}
+			os.Exit(0)
 		case "-s":
 			fakeAwake(dir, os.Args[3])
 		}

@@ -111,13 +111,14 @@ type AddressChange struct {
 func (e *AddressChange) Error() string { return e.Reason }
 
 // identityDir is where OpenTunnel keeps the files that are our tunnel, for telling the user.
-func identityDir() string {
-	dir := os.Getenv("XDG_DATA_HOME")
-	if dir == "" {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".local", "share")
+func identityDir() string { return filepath.Join(dataDir(), "opentunnel", Profile) }
+
+func dataDir() string {
+	if dir := os.Getenv("XDG_DATA_HOME"); dir != "" {
+		return dir
 	}
-	return filepath.Join(dir, "opentunnel", Profile)
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "share")
 }
 
 const rescan = "every phone would have to scan the code again"
