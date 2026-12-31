@@ -1,0 +1,11 @@
+{
+  "name": "naviclaude-stats",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-31",
+  // One public address only.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Request logs would keep the sender's address.
+  "observability": { "enabled": false },
+  "routes": [{ "pattern": "stats.nullflix.uk", "custom_domain": true }]
+}

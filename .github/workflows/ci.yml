@@ -28,3 +28,7 @@ jobs:
 
       - name: Test
         run: go test ./...
+
+      # Named files: Node 22 and 24 do not accept a directory here.
+      - name: Test relay
+        run: node --test relay/test/*.test.js
