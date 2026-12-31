@@ -110,7 +110,7 @@ func fakeWeb(t *testing.T, calls *[]string) *webServer {
 		theme:  func() string { return ":root{--bg:#000000}" },
 		closed: func() webClosed { return webClosed{Rows: []webClosedRow{}} },
 		dirs:   func(q string) webDirs { return webDirs{Dirs: []webDir{{Path: "/w/" + q, Label: q}}} },
-		create: func(group, cwd, _ string) (string, error) {
+		create: func(group, cwd string) (string, error) {
 			if cwd != "/w" {
 				return "", errRefused("folder not found: " + cwd)
 			}

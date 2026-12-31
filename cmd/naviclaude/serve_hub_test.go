@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -224,36 +223,6 @@ func TestGroupName(t *testing.T) {
 		if _, err := groupName(name); (err == nil) != ok {
 			t.Errorf("groupName(%q) err = %v, want ok %v", name, err, ok)
 		}
-	}
-}
-
-// A new session's first prompt is typed only once Claude sits idle in the pane, never into a
-// dialog or a shell that has not started it yet.
-func TestFirstPromptWaitsForAnIdleSession(t *testing.T) {
-	webStartPoll = 5 * time.Millisecond
-	defer func() { webStartPoll = time.Second }()
-	fresh := live("n", "aa", session.StatusWaiting) // the folder-trust dialog
-	var polls atomic.Int32
-	h, _ := testHub(t, nil)
-	h.scan = func() ([]*session.Session, error) {
-		switch n := polls.Add(1); {
-		case n < 3:
-			return nil, nil // Claude is not up yet
-		case n < 6:
-			s := *fresh
-			return []*session.Session{&s}, nil
-		}
-		s := *fresh
-		s.Status = session.StatusIdle
-		return []*session.Session{&s}, nil
-	}
-	sent := make(chan string, 2)
-	h.sendWhenReady("%n", "hello", func(a agentInfo, text string) error {
-		sent <- fmt.Sprintf("%s %s after %d polls", a.PaneID, text, polls.Load())
-		return nil
-	})
-	if got := <-sent; got != "%n hello after 7 polls" || len(sent) != 0 {
-		t.Errorf("sent %q, want one prompt once the session was idle twice", got)
 	}
 }
 

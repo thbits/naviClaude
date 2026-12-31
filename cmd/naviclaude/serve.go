@@ -62,7 +62,7 @@ type webServer struct {
 	theme     func() string
 	closed    func() webClosed
 	dirs      func(query string) webDirs
-	create    func(group, cwd, text string) (pane string, err error)
+	create    func(group, cwd string) (pane string, err error)
 	resume    func(id, group string, fork bool) (pane string, err error)
 	kill      func(ws webSession) error
 	rename    func(ws webSession, title string) error
@@ -168,7 +168,7 @@ func newLiveWeb(devices *remote.Devices) *webServer {
 		send:      send,
 		closed:    h.closed,
 		dirs:      h.dirs,
-		create:    func(group, cwd, text string) (string, error) { return h.newSession(group, cwd, text, send) },
+		create:    h.newSession,
 		resume:    h.resume,
 		kill:      h.kill,
 		rename:    h.rename,
@@ -556,12 +556,12 @@ func actionError(w http.ResponseWriter, err error) {
 }
 
 func (s *webServer) newSession(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Group, Cwd, Text string }
+	var in struct{ Group, Cwd string }
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	s.started(w)(s.create(in.Group, in.Cwd, in.Text))
+	s.started(w)(s.create(in.Group, in.Cwd))
 }
 
 func (s *webServer) resumeSession(w http.ResponseWriter, r *http.Request) {

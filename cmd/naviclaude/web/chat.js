@@ -1,5 +1,5 @@
 import { $, ago, api, block, doingName, el, follow, icon, plural, query, statusIcon, ticking, toolName } from "./ui.js";
-import { attention, linkTo, refresh, rowOf, store } from "./store.js";
+import { attention, isStarting, linkTo, refresh, rowOf, store } from "./store.js";
 import { markdown } from "./markdown.js";
 import { chatKey, drawComposer, openComposer } from "./composer.js";
 import { changesSheet, menuSheet, shellSheet, sum } from "./sheets.js";
@@ -17,7 +17,9 @@ export function openChat(pane, agent) {
   $("tray").hidden = $("prompt").hidden = $("latest").hidden = true;
   $("tray").replaceChildren();
   note("");
+  const fresh = isStarting(pane);
   drawChrome();
+  if (fresh && !matchMedia("(pointer: coarse)").matches) $("text").focus(); // on a phone the keyboard needs a tap
   if (chat) { messages.kick(); tasks.kick(); } else { messages.stop(); tasks.stop(); }
 }
 
@@ -32,12 +34,13 @@ export function drawChrome() {
   for (const id of ["heading", "log", "composer", "more"]) $(id).hidden = !chat;
   if (!chat) { $("jump").hidden = true; return; }
   const r = rowOf(chat.pane);
+  if (r) store.starting.delete(chat.pane);
   const a = agentInfo();
   $("back").href = chat.agent ? linkTo(chat.pane) : "#";
   $("back").setAttribute("aria-label", chat.agent ? "Back to the session" : "Back to sessions");
   $("title").replaceChildren(...(chat.agent
     ? [icon(a?.running ? "working" : "agent", a?.running ? "s-working" : "agent"), el("span", { dir: "auto" }, a?.description || a?.type || "Agent")]
-    : r ? [statusIcon(r), el("span", { dir: "auto" }, r.title)] : [icon("closed", "s-idle"), el("span", null, "Session ended")]));
+    : r ? [statusIcon(r), el("span", { dir: "auto" }, r.title)] : isStarting(chat.pane) ? [icon("working", "s-working"), el("span", null, "Starting…")] : [icon("closed", "s-idle"), el("span", null, "Session ended")]));
   const meta = chat.agent ? [a?.type, r && "in " + r.title] : r ? [r.project, r.ctx?.used && r.ctx.limit && "ctx " + Math.round((100 * r.ctx.used) / r.ctx.limit) + "%", r.branch] : [];
   $("meta").textContent = meta.filter(Boolean).join(" · ");
   $("more").hidden = !r || !!chat.agent;
@@ -51,7 +54,7 @@ export function drawChrome() {
     $("jump").replaceChildren(statusIcon(waiting[0]), String(waiting.length));
   }
 
-  const gone = store.loaded && !r;
+  const gone = store.loaded && !r && !isStarting(chat.pane);
   const asking = r?.status === "waiting" && !chat.agent;
   $("composer").hidden = gone || (asking && !$("prompt").hidden);
   drawComposer(r);

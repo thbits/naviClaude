@@ -25,13 +25,9 @@ const (
 	webClosedMaxAge = 5 * time.Second // a closed list older than this is scanned again
 	webMaxDirs      = 30
 	webDirsMaxAge   = 10 * time.Minute // the directory pool is gathered again after this
-	webStartWait    = 60 * time.Second // how long a new session's first prompt waits for Claude to come up
 	webKillWait     = 2 * time.Second  // how long a kill is waited for before it is left to finish
 	webTitleMax     = 200
 )
-
-// webStartPoll is how often a new session is looked at while its first prompt waits.
-var webStartPoll = time.Second
 
 // errRefused marks a request the user can put right; its text is shown as it is.
 type errRefused string
@@ -205,8 +201,8 @@ func (h *webHub) stale() {
 }
 
 // newSession starts Claude in cwd in tmux session group, creating the tmux session when
-// missing, and types text as its first prompt once Claude is up.
-func (h *webHub) newSession(group, cwd, text string, send func(agentInfo, string) error) (string, error) {
+// missing.
+func (h *webHub) newSession(group, cwd string) (string, error) {
 	group, err := groupName(group)
 	if err != nil {
 		return "", err
@@ -221,9 +217,6 @@ func (h *webHub) newSession(group, cwd, text string, send func(agentInfo, string
 	}
 	pane := h.tmux.PaneID(target)
 	h.stale()
-	if text = strings.TrimSpace(text); text != "" && pane != "" {
-		go h.sendWhenReady(pane, text, send)
-	}
 	return pane, nil
 }
 
@@ -232,33 +225,6 @@ func (h *webHub) manager() *session.Manager {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return session.NewManager(h.tmux, h.cfg.WindowName)
-}
-
-// sendWhenReady types text into the new session in pane once Claude is up and idle there. It
-// goes through the send path, so a dialog (trusting a new folder) is never answered by it.
-func (h *webHub) sendWhenReady(pane, text string, send func(agentInfo, string) error) {
-	seen := false
-	for deadline := time.Now().Add(webStartWait); time.Now().Before(deadline); {
-		time.Sleep(webStartPoll)
-		h.refresh(0, waitDone) // each look is a detection of its own
-		ws, ok, err := h.find(pane, false)
-		if err != nil {
-			return
-		}
-		if !ok || ws.s.Status != session.StatusIdle {
-			seen = false
-			continue
-		}
-		if !seen { // idle twice in a row: the input box is drawn by then
-			seen = true
-			continue
-		}
-		if err := send(ws.info, text); err != nil {
-			fmt.Fprintln(os.Stderr, "naviclaude serve: first prompt:", err)
-		}
-		return
-	}
-	fmt.Fprintln(os.Stderr, "naviclaude serve: first prompt not sent: Claude did not come up idle in", pane)
 }
 
 // resume reopens closed session id in tmux session group, as the TUI's resume picker does;

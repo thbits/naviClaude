@@ -2,7 +2,7 @@ import { act, ago, api, block, closeSheet, el, icon, openSheet, plural, query, t
 import { current } from "./chat.js";
 import { linkTo, refresh, rows, store } from "./store.js";
 
-const go = (pane) => { closeSheet(); refresh(); location.hash = linkTo(pane); };
+const go = (pane) => { store.starting.set(pane, Date.now()); closeSheet(); refresh(); location.hash = linkTo(pane); };
 const errorBox = () => el("p.error", { role: "alert" });
 
 // groupPicker chooses among the tmux sessions, or names a new one; not leaves one of them out.
@@ -60,13 +60,11 @@ export function newSheet(preferred) {
       if (!r.dirs.some((d) => d.path === cwd)) pick(search.value.startsWith("/") ? search.value.trim() : "");
     } catch (err) { if (n === asked) error.textContent = err.message; }
   }
-  const text = el("textarea", { id: "first", rows: 2, dir: "auto", placeholder: "Optional" });
   openSheet("New session", el("form", { onsubmit: async (e) => {
     e.preventDefault();
-    const r = await act(start, error, () => api("/api/new", { group: group.value, cwd, text: text.value.trim() }));
+    const r = await act(start, error, () => api("/api/new", { group: group.value, cwd }));
     if (r) go(r.pane_id);
-  } }, el("label", { htmlFor: "dir" }, "Folder"), search, dirs, el("p.label", null, "tmux session"), group.box,
-  el("label", { htmlFor: "first" }, "First message"), text, error, start));
+  } }, el("label", { htmlFor: "dir" }, "Folder"), search, dirs, el("p.label", null, "tmux session"), group.box, error, start));
   load();
 }
 

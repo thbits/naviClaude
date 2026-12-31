@@ -1,5 +1,5 @@
 import { $, act, api, el, icon, openSheet, query } from "./ui.js";
-import { refresh, rowOf, store } from "./store.js";
+import { isStarting, refresh, rowOf, store } from "./store.js";
 import { addPending, at, current, drawChrome, drawPending, dropPending, messages, note, splitFiles } from "./chat.js";
 
 const text = $("text");
@@ -50,7 +50,7 @@ export function drawComposer(r) {
   } else if (r && !c.filled) text.value = b.text;
   if (r) c.filled = true;
   const asking = r?.status === "waiting" && !c.agent;
-  box.hidden = (store.loaded && !r) || (asking && !$("prompt").hidden);
+  box.hidden = (store.loaded && !r && !isStarting(c.pane)) || (asking && !$("prompt").hidden);
   const busy = r?.status === "working" && !c.agent && !r.activity?.turn_ended;
   const offered = b.files.length || b.sending ? "" : suggestion(c, r);
   text.placeholder = c.agent ? "Message this agent" : busy ? "Add to what Claude is doing" : offered || "Message Claude";
@@ -58,7 +58,7 @@ export function drawComposer(r) {
   $("offer").setAttribute("aria-label", "Take the suggestion: " + offered);
   $("attach").hidden = !!c.agent;
   $("stop").hidden = !busy;
-  $("send").disabled = (!text.value.trim() && !b.files.length) || b.sending || b.files.some((f) => !f.path);
+  $("send").disabled = !r || (!text.value.trim() && !b.files.length) || b.sending || b.files.some((f) => !f.path);
   if (r && !c.agent && !asking && c.session && c.controlsFor !== r.status + r.model) { c.controlsFor = r.status + r.model; loadControls(c); }
 }
 
