@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/styles"
 )
 
@@ -24,6 +25,7 @@ func (m Model) handleThemePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.setTheme(selected)
 		if err := m.writeConfig(); err != nil {
 			m.statusbar.SetError("theme saved in session only (config write failed: " + err.Error() + ")")
+			m.analytics.CountError(analytics.ErrConfigWrite)
 		} else if m.cfg.ThemeAuto {
 			m.statusbar.SetNotice(field + " set to " + selected)
 		}

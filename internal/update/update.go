@@ -36,7 +36,7 @@ type cacheEntry struct {
 // Check returns the latest release when it is newer than current; ("", false)
 // for dev builds, errors or an up-to-date build.
 func Check(ctx context.Context, current string) (latest string, available bool) {
-	if !isReleaseVersion(current) {
+	if !IsRelease(current) {
 		return "", false
 	}
 
@@ -120,9 +120,9 @@ func releaseURL() string {
 	return latestReleaseURL
 }
 
-// isReleaseVersion reports whether v looks like a real release version rather
+// IsRelease reports whether v looks like a real release version rather
 // than a local/dev build.
-func isReleaseVersion(v string) bool {
+func IsRelease(v string) bool {
 	v = strings.TrimSpace(v)
 	if v == "" || v == "dev" {
 		return false

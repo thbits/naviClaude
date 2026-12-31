@@ -41,10 +41,10 @@ type RemoteAsk struct {
 	Locked           bool // it asks for a fingerprint, a face or its screen lock
 }
 
-// RemoteAction is a key the popup takes now, and what it does.
-type RemoteAction struct {
+// PopupAction is a key the popup takes now, and what it does.
+type PopupAction struct {
 	Key, Desc string
-	Danger    bool // it cuts the connection
+	Danger    bool // drawn in red: it refuses, signs out or stops something
 }
 
 // RemoteModel is the popup that opens naviClaude on a phone: a QR code while the connection
@@ -178,49 +178,49 @@ func (m *RemoteModel) SetFailed(err, advice string) {
 }
 
 // Actions are the keys the popup takes now, the same ones its last row and the status bar show.
-func (m RemoteModel) Actions() []RemoteAction {
+func (m RemoteModel) Actions() []PopupAction {
 	if _, ok := m.Asking(); ok {
-		return []RemoteAction{{Key: "y", Desc: "allow it"}, {Key: "n", Desc: "refuse", Danger: true}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "y", Desc: "allow it"}, {Key: "n", Desc: "refuse", Danger: true}, {Key: "Esc", Desc: "close"}}
 	}
 	if _, ok := m.Picked(); ok {
-		return []RemoteAction{{Key: "y", Desc: "sign out", Danger: true}, {Key: "Esc", Desc: "keep"}}
+		return []PopupAction{{Key: "y", Desc: "sign out", Danger: true}, {Key: "Esc", Desc: "keep"}}
 	}
 	if m.Listing() {
 		if len(m.devices) == 0 {
-			return []RemoteAction{{Key: "Esc", Desc: "back"}}
+			return []PopupAction{{Key: "Esc", Desc: "back"}}
 		}
-		return []RemoteAction{{Key: "1-9", Desc: "sign one out"}, {Key: "a", Desc: "sign out all", Danger: true}, {Key: "Esc", Desc: "back"}}
+		return []PopupAction{{Key: "1-9", Desc: "sign one out"}, {Key: "a", Desc: "sign out all", Danger: true}, {Key: "Esc", Desc: "back"}}
 	}
 	switch m.phase {
 	case RemoteReady:
-		return []RemoteAction{{Key: "x", Desc: "stop tunnel", Danger: true}, {Key: "d", Desc: "devices"}, {Key: "c", Desc: "copy link"}, {Key: "h", Desc: "check"}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "x", Desc: "stop tunnel", Danger: true}, {Key: "d", Desc: "devices"}, {Key: "c", Desc: "copy link"}, {Key: "h", Desc: "check"}, {Key: "Esc", Desc: "close"}}
 	case RemoteStopped:
-		return []RemoteAction{{Key: "Enter", Desc: "open it again"}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "Enter", Desc: "open it again"}, {Key: "Esc", Desc: "close"}}
 	case RemoteMissing:
-		return []RemoteAction{{Key: "Enter", Desc: "try again"}, {Key: "c", Desc: "copy command"}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "Enter", Desc: "try again"}, {Key: "c", Desc: "copy command"}, {Key: "Esc", Desc: "close"}}
 	case RemoteFailed:
-		return []RemoteAction{{Key: "Enter", Desc: "try again"}, {Key: "h", Desc: "check"}, {Key: "x", Desc: "stop", Danger: true}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "Enter", Desc: "try again"}, {Key: "h", Desc: "check"}, {Key: "x", Desc: "stop", Danger: true}, {Key: "Esc", Desc: "close"}}
 	case RemoteAddress:
-		return []RemoteAction{{Key: "Enter", Desc: "try again"}, {Key: "a", Desc: "new address"}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "Enter", Desc: "try again"}, {Key: "a", Desc: "new address"}, {Key: "Esc", Desc: "close"}}
 	}
 	if m.Starting() {
-		return []RemoteAction{{Key: "x", Desc: "stop", Danger: true}, {Key: "Esc", Desc: "close"}}
+		return []PopupAction{{Key: "x", Desc: "stop", Danger: true}, {Key: "Esc", Desc: "close"}}
 	}
-	return []RemoteAction{{Key: "Esc", Desc: "close"}}
+	return []PopupAction{{Key: "Esc", Desc: "close"}}
 }
 
 const (
 	remotePopupWidth = 63 // the keys on one row
-	remoteFrameCols  = 6  // border and padding of the popup, left and right
-	remoteFrameRows  = 4
+	popupFrameCols   = 6  // border and padding of the popup, left and right
+	popupFrameRows   = 4
 	remoteMaxListed  = 9
 	remoteWarning    = "Works once, for 10 minutes. You then allow the device here."
 )
 
 var remoteSpinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-// remoteSpan is where an action sits in the popup's text, for the mouse.
-type remoteSpan struct {
+// popupSpan is where an action sits in the popup's text, for the mouse.
+type popupSpan struct {
 	key             string
 	row, start, end int
 }
@@ -231,6 +231,11 @@ func (m RemoteModel) View() string {
 		return ""
 	}
 	lines, _, width := m.layout()
+	return renderPopup(lines, width)
+}
+
+// renderPopup frames lines, each cut or padded to width cells.
+func renderPopup(lines []string, width int) string {
 	for i := range lines {
 		lines[i] = padDisplayStyled(ansi.Truncate(lines[i], width, "…"), width)
 	}
@@ -243,7 +248,12 @@ func (m RemoteModel) ActionAt(x, y int) (string, bool) {
 		return "", false
 	}
 	_, spans, _ := m.layout()
-	x, y = x-remoteFrameCols/2, y-remoteFrameRows/2
+	return popupActionAt(spans, x, y)
+}
+
+// popupActionAt is the key of the span at column x, row y of a popup, its frame included.
+func popupActionAt(spans []popupSpan, x, y int) (string, bool) {
+	x, y = x-popupFrameCols/2, y-popupFrameRows/2
 	for _, s := range spans {
 		if y == s.row && x >= s.start && x < s.end {
 			return s.key, true
@@ -253,26 +263,20 @@ func (m RemoteModel) ActionAt(x, y int) (string, bool) {
 }
 
 // layout is the popup's lines, where its actions are in them, and the width they are padded to.
-func (m RemoteModel) layout() ([]string, []remoteSpan, int) {
+func (m RemoteModel) layout() ([]string, []popupSpan, int) {
 	width := remotePopupWidth
 	if m.width > 0 {
-		width = max(20, min(width, m.width-remoteFrameCols))
+		width = max(20, min(width, m.width-popupFrameCols))
 	}
 	gray := func(s string) string { return panelText(s, styles.ColorGray) }
 	text := func(s string) string { return panelText(s, styles.ColorFg) }
-	wrap := func(s string, paint func(string) string) []string {
-		var out []string
-		for _, l := range strings.Split(ansi.Wrap(plainText(s), width, ""), "\n") {
-			out = append(out, paint(l))
-		}
-		return out
-	}
+	wrap := func(s string, paint func(string) string) []string { return wrapPanel(s, width, paint) }
 	title := styles.StatsTitle.Background(styles.ColorBgPanel).Render("Remote")
 	head := func(mark string, c lipgloss.Color) string {
 		return padDisplayStyled(title, width-ansi.StringWidth(mark)) + lipgloss.NewStyle().Foreground(c).Background(styles.ColorBgPanel).Bold(true).Render(mark)
 	}
 
-	foot, spans := m.actionRows(width)
+	foot, spans := popupActionRows(m.Actions(), width)
 	var body []string
 	switch m.phase {
 	case RemoteStarting:
@@ -319,8 +323,23 @@ func (m RemoteModel) layout() ([]string, []remoteSpan, int) {
 		body = append(body, wrap(strings.TrimSpace(m.advice+" Press a to go on with a new address instead."), gray)...)
 	}
 
-	room := m.height - remoteFrameRows
-	if m.height > 0 && len(body)+1+len(foot) > room {
+	return stackPopup(body, foot, spans, m.height), spans, width
+}
+
+// wrapPanel wraps s to width cells and paints each line.
+func wrapPanel(s string, width int, paint func(string) string) []string {
+	var out []string
+	for _, l := range strings.Split(ansi.Wrap(plainText(s), width, ""), "\n") {
+		out = append(out, paint(l))
+	}
+	return out
+}
+
+// stackPopup puts the action rows foot under body, shortened to a terminal of height rows,
+// and moves their spans along.
+func stackPopup(body, foot []string, spans []popupSpan, height int) []string {
+	room := height - popupFrameRows
+	if height > 0 && len(body)+1+len(foot) > room {
 		// Blank lines go first; the code and the keys stay.
 		kept := body[:0]
 		for _, l := range body {
@@ -336,7 +355,7 @@ func (m RemoteModel) layout() ([]string, []remoteSpan, int) {
 	for i := range spans {
 		spans[i].row += len(body)
 	}
-	return append(body, foot...), spans, width
+	return append(body, foot...)
 }
 
 // readyLines is the code with its address, or what size the terminal must be to draw it.
@@ -378,13 +397,13 @@ func (m RemoteModel) readyLines(width, keyRows int, head string, wrap func(strin
 	if m.health != "" {
 		// The user asked for it: on a short terminal it stands where the warning was.
 		line := wrap(m.health, m.healthPaint())
-		if m.height > 0 && 1+len(rows)+len(about)+len(line)+keyRows+remoteFrameRows > m.height {
+		if m.height > 0 && 1+len(rows)+len(about)+len(line)+keyRows+popupFrameRows > m.height {
 			about = where
 		}
 		about = append(about, line...)
 	}
 	// The least it takes: title, code, address, warning and the keys.
-	needW, needH := cols+remoteFrameCols, 1+len(rows)+len(about)+keyRows+remoteFrameRows
+	needW, needH := cols+popupFrameCols, 1+len(rows)+len(about)+keyRows+popupFrameRows
 	if (m.width > 0 && m.width < needW) || (m.height > 0 && m.height < needH) {
 		small := fmt.Sprintf("The code needs a terminal of at least %d columns by %d rows; this one is %d by %d. Make the window bigger, or press c to copy the link.", needW, needH, m.width, m.height)
 		out := append([]string{head, ""}, wrap(small, func(s string) string { return panelText(s, styles.ColorFg) })...)
@@ -451,13 +470,13 @@ func (m RemoteModel) healthPaint() func(string) string {
 	return func(s string) string { return panelText(s, c) }
 }
 
-// actionRows draws the actions, wrapped to width, and says where each one is.
-func (m RemoteModel) actionRows(width int) ([]string, []remoteSpan) {
+// popupActionRows draws the actions, wrapped to width, and says where each one is.
+func popupActionRows(actions []PopupAction, width int) ([]string, []popupSpan) {
 	const gap = 3
 	var rows []string
-	var spans []remoteSpan
+	var spans []popupSpan
 	line, col := "", 0
-	for _, a := range m.Actions() {
+	for _, a := range actions {
 		key := panelText(a.Key, styles.ColorGray)
 		desc := panelText(" "+a.Desc, styles.ColorFg)
 		if a.Danger {
@@ -473,7 +492,7 @@ func (m RemoteModel) actionRows(width int) ([]string, []remoteSpan) {
 			line += panelText(strings.Repeat(" ", gap), styles.ColorFg)
 			col += gap
 		}
-		spans = append(spans, remoteSpan{key: a.Key, row: len(rows), start: col, end: col + w})
+		spans = append(spans, popupSpan{key: a.Key, row: len(rows), start: col, end: col + w})
 		line += key + desc
 		col += w
 	}

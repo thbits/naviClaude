@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/ui"
@@ -34,7 +35,7 @@ type rowDrag struct {
 // tmux location re-read since either can change it.
 type windowMovedMsg struct {
 	err             error
-	renamedFrom     string // old group name after a rename
+	renamedFrom     string // old group name, when it was a rename
 	renamedTo       string
 	curSess, curWin string
 }
@@ -109,6 +110,7 @@ func (m Model) finishRowDrag() (tea.Model, tea.Cmd, bool) {
 // dropSession moves the dragged session's tmux window next to the drop's anchor
 // row, or to the end of the drop's group.
 func (m Model) dropSession(pane string, d ui.SessionDrop) (tea.Model, tea.Cmd) {
+	m.analytics.Count(analytics.Move)
 	m.useManualOrder(&m.cfg.SessionSortOrder, "session_sort_order")
 	m.sidebar.ExpandGroup(d.Group)
 	if d.Anchor != nil {
@@ -124,6 +126,7 @@ func (m Model) dropGroup(src string, d ui.GroupDrop) (tea.Model, tea.Cmd) {
 	if order == nil {
 		return m, nil
 	}
+	m.analytics.Count(analytics.ReorderGroups)
 	m.sidebar.SetGroupOrder(order)
 	m.useManualOrder(&m.cfg.GroupSortOrder, "group_sort_order")
 	m.saveGroupOrder()
@@ -148,7 +151,11 @@ func (m *Model) applyWindowMoved(msg windowMovedMsg) tea.Cmd {
 		m.currentTmuxSession, m.currentTmuxWin = msg.curSess, msg.curWin
 	}
 	if msg.err != nil {
-		m.fail(msg.err)
+		kind := analytics.ErrMove
+		if msg.renamedFrom != "" {
+			kind = analytics.ErrOther
+		}
+		m.fail(kind, msg.err)
 	} else if msg.renamedFrom != "" {
 		m.sidebar.RenameGroup(msg.renamedFrom, msg.renamedTo)
 		m.saveGroupOrder()
@@ -167,6 +174,7 @@ func (m *Model) useManualOrder(field *string, key string) {
 	m.sidebar.SetSessionSortOrder(m.cfg.SessionSortOrder)
 	if err := m.writeConfig(); err != nil {
 		m.statusbar.SetError(key + " is manual for this run only (config write failed: " + err.Error() + ")")
+		m.analytics.CountError(analytics.ErrConfigWrite)
 		return
 	}
 	m.statusbar.SetNotice(key + " set to manual")
@@ -216,6 +224,7 @@ func (m Model) toggleGroupPin(group string) (tea.Model, tea.Cmd) {
 	if group == "" || group == ui.ClosedGroupName {
 		return m, nil
 	}
+	m.analytics.Count(analytics.Pin)
 	prev := m.selectionIdentity()
 	if m.sidebar.ToggleGroupPin(group) {
 		m.statusbar.SetNotice("pinned " + group + " to the top")
@@ -235,6 +244,7 @@ func (m Model) togglePin(sess *session.Session) (tea.Model, tea.Cmd) {
 	if sess.Status == session.StatusClosed {
 		return m, nil
 	}
+	m.analytics.Count(analytics.Pin)
 	prev := m.selectionIdentity()
 	if m.sidebar.TogglePin(sess) {
 		m.statusbar.SetNotice("pinned to the top of " + sess.TmuxSession)
@@ -290,6 +300,7 @@ func (m Model) startRenameGroup(group string) (tea.Model, tea.Cmd) {
 	if group == "" || group == ui.ClosedGroupName {
 		return m, nil
 	}
+	m.analytics.Count(analytics.Rename)
 	m.renameGroup = group
 	m.mode = ModeRenameSession
 	m.renameInput.SetSize(m.sidebarWidth())
@@ -314,11 +325,7 @@ func (m *Model) renameGroupCmd(oldName, typed string) tea.Cmd {
 	t := m.tmuxOps()
 	return func() tea.Msg {
 		err := t.RenameSession(oldName, name)
-		msg := windowMovedMsg{err: err, curSess: detectCurrentTmuxSession(), curWin: detectCurrentTmuxWindow()}
-		if err == nil {
-			msg.renamedFrom, msg.renamedTo = oldName, name
-		}
-		return msg
+		return windowMovedMsg{err: err, renamedFrom: oldName, renamedTo: name, curSess: detectCurrentTmuxSession(), curWin: detectCurrentTmuxWindow()}
 	}
 }
 
@@ -331,6 +338,7 @@ func (m Model) openMovePicker(sess *session.Session) (tea.Model, tea.Cmd) {
 	if sess == nil || sess.TmuxPaneID == "" {
 		return m, nil
 	}
+	m.analytics.Count(analytics.Move)
 	var names []string
 	for _, n := range sessionNamesByRecency(m.tmuxClient.ListSessions()) {
 		if n != sess.TmuxSession {

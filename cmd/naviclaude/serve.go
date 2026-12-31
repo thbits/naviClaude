@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/term"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/attention"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/drive"
@@ -83,6 +84,7 @@ type webServer struct {
 	usage     *webUsage
 	drove     func(pane, push string) // notes that the user messaged or answered pane from the page; may be nil
 	pushes    func() string           // the attention values a device is pushed, such as "waiting done"
+	phone     phoneUse
 
 	held   atomic.Int32 // requests being held
 	viewMu sync.Mutex
@@ -190,6 +192,7 @@ func newLiveWeb(devices *remote.Devices) *webServer {
 		suggest:   func(ctx context.Context, ws webSession) (string, error) { return drv.Suggestion(ctx, ws.s.TmuxPaneID) },
 		usage:     newWebUsage(h.reg, h.usageOn),
 		drove:     attention.DriveFromWeb,
+		phone:     phoneUse{save: func() bool { return countPhone(analytics.New(version)) }},
 		unqueue: func(ctx context.Context, ws webSession) (string, error) {
 			return drv.Unqueue(ctx, ws.s.TmuxPaneID, changedAt(ws), claude.ChatFile(&ws.s, ""))
 		},

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/session"
 )
@@ -74,6 +75,7 @@ func (m Model) openInEditorCmd(path string) tea.Cmd {
 	if path == "" {
 		return nil
 	}
+	m.analytics.Count(analytics.OpenEditor)
 	fields := resolveEditorFields(m.cfg.Editor)
 	cmd := exec.Command(fields[0], append(fields[1:], path)...)
 

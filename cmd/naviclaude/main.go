@@ -40,6 +40,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "       naviclaude serve [--addr 127.0.0.1:8377]")
 		fmt.Fprintln(os.Stderr, "       naviclaude skill")
 		fmt.Fprintln(os.Stderr, "       naviclaude remote [status|start|stop] [--link]")
+		fmt.Fprintln(os.Stderr, "       naviclaude analytics [show|on|off]")
 		fmt.Fprintln(os.Stderr, "\nA tmux-native dashboard for navigating Claude Code, Codex and Pi sessions.")
 		fmt.Fprintln(os.Stderr, "\nFlags:")
 		fs.PrintDefaults()

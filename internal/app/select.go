@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/ui"
 )
@@ -26,6 +27,9 @@ func (m Model) WithSelect(target string) Model {
 	m.requestSelect(target)
 	if target != "" {
 		m.restoredLastSession = true
+		if m.mode == ModeNotice {
+			m.closeNotice() // it would hold up the jump; the next launch asks
+		}
 	}
 	return m
 }
@@ -98,7 +102,11 @@ func (m *Model) applyPendingSelect() tea.Cmd {
 		return leave
 	}
 	m.pendingSelect = ""
-	return joinCmds(leave, m.enterJumped(s))
+	cmd := m.enterJumped(s)
+	if m.mode == ModePassthrough {
+		m.analytics.Count(analytics.Open)
+	}
+	return joinCmds(leave, cmd)
 }
 
 // leaveForJump drops passthrough and a search, which a jump to another session wins over.
@@ -115,11 +123,12 @@ func (m *Model) leaveForJump() tea.Cmd {
 	return leave
 }
 
-// enterJumped syncs the panes to the just-selected s and focuses it when live.
+// enterJumped syncs the panes to the just-selected s and focuses it when live. Its callers
+// count it, each as what the user did.
 func (m *Model) enterJumped(s *session.Session) tea.Cmd {
 	cmd := m.afterSelectionChange()
 	if s.Status != session.StatusClosed && s.TmuxPaneID != "" {
-		cmd = joinCmds(cmd, m.setFocus(ModePassthrough))
+		cmd = joinCmds(cmd, m.moveFocus(ModePassthrough))
 	}
 	return cmd
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/thbits/naviClaude/internal/agents"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/attention"
 	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/harness"
@@ -121,7 +122,10 @@ type resumeMsg struct {
 type updateAvailableMsg struct{ latest string }
 
 // errMsg is a transient error notification.
-type errMsg struct{ err error }
+type errMsg struct {
+	kind analytics.ErrorKind
+	err  error
+}
 
 // killDoneMsg reports that a session kill finished (err is nil on success).
 type killDoneMsg struct {
@@ -183,6 +187,7 @@ type Model struct {
 	resumePicker ui.SessionPickerModel
 	usagePopup   ui.UsageModel
 	remotePopup  ui.RemoteModel
+	notice       ui.NoticeModel
 
 	// Backend services
 	tmuxClient    *tmux.Client
@@ -270,6 +275,13 @@ type Model struct {
 	remoteAsked     string             // the device the popup asks about, and since when
 	remoteAskedAt   time.Time
 	remoteTold      string // the asking device the user was told of
+
+	// Usage analytics (see handle_analytics.go)
+	analytics *analytics.Store // nil counts nothing
+	noticeAt  time.Time        // when the box was first drawn; zero before that
+
+	analyticsSeen string // the day and agents of the live sessions last noted
+	analyticsBusy bool   // a save or send is running
 
 	background backgroundMsg // session ID -> running subagents and shells
 
@@ -378,6 +390,7 @@ func New(version string) Model {
 		resumePicker: ui.NewSessionPicker(),
 		usagePopup:   ui.NewUsage(),
 		remotePopup:  ui.NewRemote(),
+		notice:       ui.NewNotice(),
 		usageAgents:  newUsageAgents(registry),
 
 		// Backend
@@ -395,6 +408,8 @@ func New(version string) Model {
 
 		// View state (last focused session + group open/closed state)
 		viewState: session.NewViewStateStore(""),
+
+		analytics: analytics.New(version),
 
 		// Configuration
 		cfg:                cfg,
@@ -473,24 +488,34 @@ func New(version string) Model {
 	m.statusbar.SetKeyHints(shi)
 
 	if cfgErr != nil {
-		m.fail(fmt.Errorf("config: %w (using defaults for what could not be read)", cfgErr))
+		m.fail(analytics.ErrConfig, fmt.Errorf("config: %w (using defaults for what could not be read)", cfgErr))
 	} else if conflicts := ValidateKeys(cfg.Keys); len(conflicts) > 0 {
 		msgs := make([]string, len(conflicts))
 		for i, c := range conflicts {
 			msgs[i] = c.String()
 		}
-		m.fail(fmt.Errorf("keys: %s", strings.Join(msgs, "; ")))
+		m.fail(analytics.ErrKeys, fmt.Errorf("keys: %s", strings.Join(msgs, "; ")))
 	} else if unknown := config.UnknownKeys(""); len(unknown) > 0 {
-		m.fail(fmt.Errorf("config: %s", strings.Join(unknown, "; ")))
+		m.fail(analytics.ErrConfig, fmt.Errorf("config: %s", strings.Join(unknown, "; ")))
 	} else if problems := agents.Problems(cfg); len(problems) > 0 {
-		m.fail(fmt.Errorf("config: %s", strings.Join(problems, "; ")))
+		m.fail(analytics.ErrConfig, fmt.Errorf("config: %s", strings.Join(problems, "; ")))
+	}
+
+	if m.analytics.NeedsNotice() {
+		m.openNotice()
 	}
 
 	return m
 }
 
-// fail records err and shows it in the status bar.
-func (m *Model) fail(err error) {
+// fail records err, shows it in the status bar and counts its kind.
+func (m *Model) fail(kind analytics.ErrorKind, err error) {
+	m.showError(err)
+	m.analytics.CountError(kind)
+}
+
+// showError is fail for an error already counted.
+func (m *Model) showError(err error) {
 	m.err = err
 	m.statusbar.SetError(err.Error())
 }
@@ -501,7 +526,7 @@ func (m *Model) failScan(err error) {
 		return
 	}
 	m.scanErr = err.Error()
-	m.fail(fmt.Errorf("session scan: %w", err))
+	m.fail(analytics.ErrSessionScan, fmt.Errorf("session scan: %w", err))
 }
 
 // Init checks that tmux is available and starts the ticker commands.
@@ -521,6 +546,7 @@ func (m Model) Init() tea.Cmd {
 		m.refreshActiveCmd(),
 		breathingTickCmd(),
 		m.spinner.Tick,
+		m.analyticsCmd(), // reports a launch that ended before it could
 	}
 	if m.cfg.CheckForUpdates {
 		cmds = append(cmds, m.checkUpdateCmd())
@@ -561,6 +587,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.resizeComponents()
+		if m.notice.IsVisible() && m.noticeAt.IsZero() {
+			m.noticeAt = m.clock()
+		}
 		// Re-fit the previewed pane to the new viewport; the saved original
 		// size is the window's, not ours, so it stays untouched.
 		m.resizePreviewedPane()
@@ -621,7 +650,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := m.remoteAccessCmd(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+		if cmd := m.analyticsTickCmd(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 		return m, tea.Batch(cmds...)
+
+	case analyticsDoneMsg:
+		m.analyticsBusy = false
+		return m, nil
+
+	case noticeOnMsg:
+		m.analyticsSeen = "" // what was noted before the yes is dropped
+		return m, nil
 
 	case remoteStatusMsg:
 		cmd := m.onRemoteStatus(msg)
@@ -693,7 +733,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.err != nil {
-			m.fail(fmt.Errorf("stats: %w", msg.err))
+			m.fail(analytics.ErrStats, fmt.Errorf("stats: %w", msg.err))
 			m.statsModel.Hide()
 			m.mode = ModeList
 			m.statusbar.SetMode(ModeList.String())
@@ -753,7 +793,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// The $EDITOR process exited. Surface a launch/exit failure; otherwise
 		// there is nothing to do -- the preview tick repaints any on-disk change.
 		if msg.err != nil {
-			m.fail(fmt.Errorf("editor: %w", msg.err))
+			m.fail(analytics.ErrEditor, fmt.Errorf("editor: %w", msg.err))
 		}
 		return m, nil
 
@@ -927,7 +967,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case newSessionMsg:
 		if msg.err != nil {
-			m.fail(fmt.Errorf("new session: %w", msg.err))
+			m.fail(analytics.ErrNewSession, fmt.Errorf("new session: %w", msg.err))
 			return m, nil
 		}
 		// LastActivity=now keeps the (possibly stale) target group from
@@ -950,7 +990,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case resumeMsg:
 		if msg.err != nil {
 			m.pendingResumeJump = false
-			m.fail(msg.err)
+			m.fail(analytics.ErrResume, msg.err)
 			return m, nil
 		}
 		if m.pendingResumeJump {
@@ -994,7 +1034,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case newTmuxSessionMsg:
 		if msg.err != nil {
-			m.fail(fmt.Errorf("new tmux session: %w", msg.err))
+			m.fail(analytics.ErrNewTmuxSession, fmt.Errorf("new tmux session: %w", msg.err))
 			return m, nil
 		}
 		// LastActivity=now keeps the new group from auto-collapsing.
@@ -1031,7 +1071,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case errMsg:
-		m.fail(msg.err)
+		m.fail(msg.kind, msg.err)
 		return m, nil
 
 	case windowMovedMsg:
@@ -1040,7 +1080,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case killDoneMsg:
 		delete(m.killing, msg.target)
 		if msg.err != nil {
-			m.fail(msg.err)
+			m.fail(analytics.ErrKill, msg.err)
 		}
 		cmd := m.refreshNow()
 		return m, cmd
@@ -1052,6 +1092,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// -- Mouse input ---------------------------------------------------------
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
+
+	case noticeOffMsg:
+		m.onNoticeOff(msg)
+		return m, nil
 
 	case tipMsg:
 		m.statusbar.SetTip(msg.text)
@@ -1066,6 +1110,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clipboardCopiedMsg:
 		if msg.err != nil {
 			m.statusbar.SetError("copy failed: " + msg.err.Error())
+			m.analytics.CountError(analytics.ErrCopy)
 		} else if msg.lines == 1 {
 			m.statusbar.SetNotice("copied 1 line")
 		} else {
@@ -1076,6 +1121,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clipboardPastedMsg:
 		if msg.err != nil {
 			m.statusbar.SetError("paste failed: " + msg.err.Error())
+			m.analytics.CountError(analytics.ErrPaste)
 			return m, nil
 		}
 		cmd := m.capturePreviewCmd()
@@ -1268,6 +1314,10 @@ func (m Model) View() string {
 		screen = ui.PlaceOverlayAt(screen, m.contextMenu.View(), x, y)
 	}
 
+	if m.notice.IsVisible() {
+		screen = ui.PlaceOverlay(screen, m.notice.View())
+	}
+
 	return screen
 }
 
@@ -1276,6 +1326,11 @@ func (m Model) View() string {
 // ---------------------------------------------------------------------------
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// Before all else: a key the box drops must not cancel the startup restore below.
+	if m.mode == ModeNotice && msg.String() != KeyCtrlC {
+		return m.handleNoticeKey(msg)
+	}
+	m.analytics.Used()
 	m.statusbar.ClearError()
 	m.statusbar.ClearTip()
 	// A key ends a drag whose release never arrived, unfreezing the preview.
@@ -1401,12 +1456,14 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case m.keys.Help:
 		m.help.Toggle()
 		if m.help.IsVisible() {
+			m.analytics.Count(analytics.Help)
 			m.mode = ModeHelp
 			m.statusbar.SetMode(ModeHelp.String())
 		}
 		return m, nil
 
 	case m.keys.Search:
+		m.analytics.Count(analytics.Search)
 		m.mode = ModeSearch
 		m.search.SetSessions(m.allSessions)
 		m.search.Activate()
@@ -1490,6 +1547,7 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case m.keys.Stats:
+		m.analytics.Count(analytics.Stats)
 		m.statsModel.Show()
 		m.mode = ModeStats
 		m.statusbar.SetMode(ModeStats.String())
@@ -1509,6 +1567,7 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if sel == nil {
 			return m, nil
 		}
+		m.analytics.Count(analytics.ChangedFiles)
 		wasOpen := m.rightPanelOpen
 		m.rightPanelOpen = true
 		cmd := m.setFocus(ModeChangedFiles)
@@ -1520,6 +1579,7 @@ func (m Model) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case KeyThemePicker:
+		m.analytics.Count(analytics.Theme)
 		m.themePicker.Show(m.currentTheme())
 		m.mode = ModeThemePicker
 		m.statusbar.SetMode(ModeThemePicker.String())
@@ -1849,6 +1909,7 @@ func (m Model) startRenameSession() (tea.Model, tea.Cmd) {
 		m.statusbar.SetError("can't rename yet: this session has no id")
 		return m, nil
 	}
+	m.analytics.Count(analytics.Rename)
 	m.renameSessionID = sess.Key()
 	m.mode = ModeRenameSession
 	m.renameInput.SetSize(m.sidebarWidth())
@@ -1888,6 +1949,7 @@ func (m Model) handleRenameSessionKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.renameSessionID != "" {
 			if err := m.aliasStore.Set(m.renameSessionID, name); err != nil {
 				m.statusbar.SetError("rename failed: " + err.Error())
+				m.analytics.CountError(analytics.ErrOther)
 			}
 			// Apply the updated alias set to current sessions immediately.
 			m.applyAliases(m.sessions)
@@ -1964,6 +2026,7 @@ func (m Model) jumpToPane() (tea.Model, tea.Cmd) {
 	if sess == nil || sess.TmuxTarget == "" {
 		return m, nil
 	}
+	m.analytics.Count(analytics.Jump)
 	if sess.Attention != "" {
 		attention.Clear(m.cfg.Notifications, sess.TmuxPaneID)
 	}
@@ -1992,9 +2055,11 @@ func (m Model) openInEditor(sess *session.Session) (tea.Model, tea.Cmd) {
 	gui, shell, err := EditorCommand(m.cfg.Editor, sess.CWD)
 	if err != nil {
 		m.statusbar.SetError(err.Error())
+		m.analytics.CountError(analytics.ErrEditor)
 		return m, nil
 	}
 	if gui != nil {
+		m.analytics.Count(analytics.OpenEditor)
 		return m, func() tea.Msg { return editorDoneMsg{err: gui.Run()} }
 	}
 	tmuxSession := sess.TmuxSession
@@ -2003,6 +2068,7 @@ func (m Model) openInEditor(sess *session.Session) (tea.Model, tea.Cmd) {
 	}
 	if tmuxSession == "" {
 		m.statusbar.SetError("cannot determine the tmux session")
+		m.analytics.CountError(analytics.ErrEditor)
 		return m, nil
 	}
 	target, err := m.tmuxClient.NewWindowPrint(tmux.NewWindowOptions{
@@ -2012,8 +2078,10 @@ func (m Model) openInEditor(sess *session.Session) (tea.Model, tea.Cmd) {
 	})
 	if err != nil {
 		m.statusbar.SetError("open in editor: " + err.Error())
+		m.analytics.CountError(analytics.ErrEditor)
 		return m, nil
 	}
+	m.analytics.Count(analytics.OpenEditor)
 	return m.switchAway(target)
 }
 
@@ -2098,6 +2166,7 @@ func (m Model) handleKillConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // killSessionCmd hides sess at once and kills it off the event loop; exit hooks
 // can take seconds, so refreshes skip it until killDoneMsg arrives.
 func (m *Model) killSessionCmd(sess *session.Session) tea.Cmd {
+	m.analytics.Count(analytics.Kill)
 	target := paneAddr(sess)
 	if m.killing == nil {
 		m.killing = map[string]bool{}
@@ -2117,6 +2186,7 @@ func (m *Model) killSessionCmd(sess *session.Session) tea.Cmd {
 // forkResumeCmd runs a harness fork-resume off the event loop, emitting an
 // errMsg on failure.
 func (m Model) forkResumeCmd(sess *session.Session, target string) tea.Cmd {
+	m.analytics.Count(analytics.Fork)
 	return m.runResumeCmd(sess, target, true, "fork-resume")
 }
 
@@ -2129,7 +2199,7 @@ func (m Model) runResumeCmd(sess *session.Session, target string, fork bool, lab
 			err = manager.Resume(sess, target, cmd)
 		}
 		if err != nil {
-			return errMsg{err: fmt.Errorf("%s: %w", label, err)}
+			return errMsg{kind: analytics.ErrResume, err: fmt.Errorf("%s: %w", label, err)}
 		}
 		return nil
 	}
@@ -2207,6 +2277,7 @@ func (m Model) handleResumePickerKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // resumeInSessionCmd runs manager.ResumeInSession off the event loop, reporting
 // the resumed pane's target in a resumeMsg.
 func (m Model) resumeInSessionCmd(sess *session.Session, targetName string) tea.Cmd {
+	m.analytics.Count(analytics.Resume)
 	manager, client := m.manager, m.tmuxClient
 	h := m.harnessFor(sess)
 	return func() tea.Msg {
@@ -2267,6 +2338,7 @@ func (m Model) createNewSessionWith(agent string) (tea.Model, tea.Cmd) {
 	if tmuxSess == "" {
 		m.err = fmt.Errorf("new session: cannot determine target tmux session")
 		m.statusbar.SetError("cannot determine target tmux session")
+		m.analytics.CountError(analytics.ErrNewSession)
 		return m, nil
 	}
 
@@ -2289,8 +2361,10 @@ func (m Model) createAgentSessionIn(cwd, tmuxSess string) (tea.Model, tea.Cmd) {
 	if tmuxSess == "" {
 		m.err = fmt.Errorf("new session: cannot determine target tmux session")
 		m.statusbar.SetError("cannot determine target tmux session")
+		m.analytics.CountError(analytics.ErrNewSession)
 		return m, nil
 	}
+	m.analytics.Count(analytics.NewSession)
 	manager, client := m.manager, m.tmuxClient
 	h := m.pendingHarness()
 	m.pendingDirHarness = ""
@@ -2427,6 +2501,7 @@ func (m Model) confirmDirSelection(dir string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) confirmNewTmuxSession(name string) (tea.Model, tea.Cmd) {
+	m.analytics.Count(analytics.NewTmuxSession)
 	cwd := m.pendingNewTmuxCWD
 	manager, client := m.manager, m.tmuxClient
 	h := m.pendingHarness()
@@ -2476,6 +2551,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		if sess.TmuxPaneID == "" {
 			return m, nil
 		}
+		m.analytics.Count(analytics.MarkUnread)
 		// Only the previewed session counts as seen, so only it needs the hold.
 		if sel := m.sidebar.SelectedSession(); sel != nil && sel.TmuxPaneID == sess.TmuxPaneID {
 			m.unreadHoldPane = sess.TmuxPaneID
@@ -2528,6 +2604,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		if target == "" {
 			m.err = fmt.Errorf("fork-resume: cannot determine current tmux session")
 			m.statusbar.SetError("cannot determine current tmux session")
+			m.analytics.CountError(analytics.ErrResume)
 			return m, nil
 		}
 		cmd := tea.Batch(m.forkResumeCmd(sess, target), m.refreshNow())
@@ -2547,6 +2624,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
 		if sess.ID != "" {
+			m.analytics.Count(analytics.CopyOther)
 			copyToClipboard(sess.ID)
 		}
 		return m, nil
@@ -2555,6 +2633,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
 		if sess.CWD != "" {
+			m.analytics.Count(analytics.CopyOther)
 			copyToClipboard(sess.CWD)
 		}
 		return m, nil
@@ -2563,6 +2642,7 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		m.mode = ModeList
 		m.statusbar.SetMode(ModeList.String())
 		if branch := m.branchFor(sess); branch != "" {
+			m.analytics.Count(analytics.CopyOther)
 			copyToClipboard(branch)
 		}
 		return m, nil
@@ -2573,11 +2653,13 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		cmd, err := resumeCommandFor(m.harnessFor(sess), sess, false)
 		if err != nil {
 			m.statusbar.SetError(err.Error())
+			m.analytics.CountError(analytics.ErrResume)
 			return m, nil
 		}
 		if sess.CWD != "" {
 			cmd = fmt.Sprintf("cd %s && %s", tmux.ShellQuote(sess.CWD), cmd)
 		}
+		m.analytics.Count(analytics.CopyOther)
 		copyToClipboard(cmd)
 		return m, nil
 
@@ -2591,7 +2673,10 @@ func (m Model) executeContextAction(action string, sess *session.Session) (tea.M
 		m.statusbar.SetMode(ModeList.String())
 		if err := OpenFolder(sess.CWD); err != nil {
 			m.statusbar.SetError(err.Error())
+			m.analytics.CountError(analytics.ErrEditor)
+			return m, nil
 		}
+		m.analytics.Count(analytics.OpenFolder)
 		return m, nil
 	}
 	return m, nil
@@ -3219,6 +3304,7 @@ func (m *Model) resizeComponents() {
 	m.statsModel.SetSize(m.width, m.height)
 	m.usagePopup.SetSize(m.width, m.height)
 	m.remotePopup.SetSize(m.width, m.height)
+	m.notice.SetSize(m.width, m.height)
 	m.themePicker.SetSize(m.width, m.height)
 	m.dirPicker.SetSize(m.width, m.height)
 	m.resumePicker.SetSize(m.width, m.height)
@@ -3367,6 +3453,7 @@ func (m *Model) selectSessionInSidebar(target *session.Session) bool {
 
 // openDetail shows sess in the detail popup and loads its counts.
 func (m *Model) openDetail(sess *session.Session) tea.Cmd {
+	m.analytics.Count(analytics.Detail)
 	m.detail.Show(sess)
 	m.detail.SetAgent(m.agentLabel(sess))
 	m.detail.SetBackground(m.background[sess.ID])
@@ -3451,9 +3538,17 @@ func (m *Model) maybeRefreshChangedFilesCmd() tea.Cmd {
 	}
 }
 
-// setFocus moves keyboard focus to target, applying passthrough enter/leave side
-// effects; entering the changed-files pane returns its reload command.
+// setFocus is moveFocus for the user's own step into a pane, which it counts.
 func (m *Model) setFocus(target Mode) tea.Cmd {
+	if target == ModePassthrough && m.mode != ModePassthrough {
+		m.analytics.Count(analytics.Open)
+	}
+	return m.moveFocus(target)
+}
+
+// moveFocus moves keyboard focus to target, applying passthrough enter/leave side
+// effects; entering the changed-files pane returns its reload command.
+func (m *Model) moveFocus(target Mode) tea.Cmd {
 	if m.mode == ModePreviewSearch && target != ModePreviewSearch {
 		// Focus moved by mouse mid-query: keep what was typed, as Enter does.
 		m.statusbar.SetPreviewSearch(m.preview.CommitSearch())
@@ -3572,6 +3667,8 @@ func (m *Model) dismissInputs() {
 		cancel(m.handleUsageKey)
 	case ModeRemote:
 		cancel(m.handleRemoteKey)
+	case ModeNotice:
+		m.closeNotice()
 	case ModeThemePicker:
 		cancel(m.handleThemePickerKey)
 	case ModeNameInput:
@@ -3714,7 +3811,9 @@ func (m Model) copySessionName(sess *session.Session) (tea.Model, tea.Cmd) {
 	}
 	if err := write(sess.PeerName); err != nil {
 		m.statusbar.SetError("copy failed: " + err.Error())
+		m.analytics.CountError(analytics.ErrCopy)
 	} else {
+		m.analytics.Count(analytics.CopyName)
 		m.statusbar.SetNotice("copied session name " + sess.PeerName)
 	}
 	return m, nil
@@ -3787,9 +3886,10 @@ func (m *Model) maybeRestoreLastSession() tea.Cmd {
 	return m.reloadMetricsForSelection(sel)
 }
 
-// persistViewState saves the focused session and manually toggled groups at quit;
-// each field is applied on startup only if its config toggle is on.
+// persistViewState saves the focused session, manually toggled groups and usage counts at
+// quit; each view field is applied on startup only if its config toggle is on.
 func (m Model) persistViewState() {
+	_ = m.analytics.Flush()
 	if m.viewState == nil {
 		return
 	}

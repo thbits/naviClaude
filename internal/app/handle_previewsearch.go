@@ -2,10 +2,12 @@ package app
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 )
 
 // openPreviewSearch opens the query input over the preview.
 func (m *Model) openPreviewSearch() {
+	m.analytics.Count(analytics.PreviewSearch)
 	m.preview.OpenSearch()
 	m.previewSearchSel = m.selectionIdentity()
 	m.statusbar.SetPreviewSearch(false)

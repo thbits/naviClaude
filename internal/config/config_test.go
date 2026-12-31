@@ -272,6 +272,32 @@ func TestLoadCheckForUpdates(t *testing.T) {
 	}
 }
 
+func TestLoadAnalytics(t *testing.T) {
+	dir := t.TempDir()
+
+	// Absent key falls back to the default (true).
+	absent := filepath.Join(dir, "absent.yaml")
+	os.WriteFile(absent, []byte("theme: dracula\n"), 0o644)
+	cfg, err := Load(absent)
+	if err != nil {
+		t.Fatalf("Load error: %v", err)
+	}
+	if !cfg.Analytics {
+		t.Error("Analytics absent from file should default to true")
+	}
+
+	// Explicit false disables it.
+	off := filepath.Join(dir, "off.yaml")
+	os.WriteFile(off, []byte("analytics: false\n"), 0o644)
+	cfg, err = Load(off)
+	if err != nil {
+		t.Fatalf("Load error: %v", err)
+	}
+	if cfg.Analytics {
+		t.Error("analytics: false should turn the report off")
+	}
+}
+
 func TestLoadInvalidRefreshIntervalFallsBack(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")

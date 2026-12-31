@@ -33,10 +33,11 @@ naviclaude wait <target> --until <state>         # block until a session is wait
 naviclaude send <target> <text...> [--wait]      # type a prompt into a session and submit it
 naviclaude skill                                 # print the Claude Code skill for the commands above
 naviclaude remote [status|check|start|stop|devices|allow|remove] [--link]   # the Remote: is it open, open it, close it
+naviclaude analytics [show|on|off]               # the daily usage report: is it on, print the next one, turn it on or off
 naviclaude --version                             # or -v
 ```
 
-More on these: [`open`](installation.md#run-as-a-floating-pane-tmux-38-recommended), [`focus`](notifications.md#clicking-a-banner), [`hooks`, `notify` and `sound`](notifications.md), [`list`, `wait`, `send` and `skill`](scripting.md), [`remote`](remote.md#from-a-script).
+More on these: [`open`](installation.md#run-as-a-floating-pane-tmux-38-recommended), [`focus`](notifications.md#clicking-a-banner), [`hooks`, `notify` and `sound`](notifications.md), [`list`, `wait`, `send` and `skill`](scripting.md), [`remote`](remote.md#from-a-script), [`analytics`](analytics.md#see-the-next-report).
 
 ## Title bar and footer
 

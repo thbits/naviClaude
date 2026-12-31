@@ -2,6 +2,9 @@
 /naviclaude
 dist/
 
+# Cloudflare deploy tool's local files
+relay/.wrangler/
+
 # IDE
 .idea/
 .vscode/

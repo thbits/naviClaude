@@ -82,6 +82,7 @@ type Config struct {
 	LineNumbers         string        `yaml:"line_numbers"`           // session numbers: "off" (default), "absolute" or "relative" (sessions from the cursor)
 	NumbersAutoHide     string        `yaml:"line_numbers_auto_hide"` // "off" (default): # toggles and saves; "move" / "jump": # shows numbers until the next move / counted jump, unsaved
 	CheckForUpdates     bool          `yaml:"check_for_updates"`      // check GitHub for a newer release on startup (default true)
+	Analytics           bool          `yaml:"analytics"`              // send a daily usage report without an ID (default true)
 	Tips                bool          `yaml:"tips"`                   // now and then show a tip in the bottom bar on startup (default true)
 	UsageLine           bool          `yaml:"usage_line"`             // show each account's plan usage in the title bar (default true)
 	UsageExtra          bool          `yaml:"usage_extra"`            // include paid extra usage there (default true)
@@ -223,6 +224,7 @@ func DefaultConfig() Config {
 		LineNumbers:         "off",
 		NumbersAutoHide:     "off",
 		CheckForUpdates:     true,
+		Analytics:           true,
 		Tips:                true,
 		UsageLine:           true,
 		UsageExtra:          true,

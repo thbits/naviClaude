@@ -73,5 +73,6 @@ Everything naviClaude does, grouped by area; the other pages explain how to use 
 ## Customization
 
 - **Tips** -- now and then a launch shows one dim tip in the bottom bar for a few seconds; turn them off with `tips: false`
+- **Usage report** -- once a day, which parts of naviClaude are used, with no ID; on by default, and `naviclaude analytics off` turns it off (see [Usage analytics](analytics.md))
 - **11 built-in color themes** with a live theme picker, and an opt-in mode that follows the OS light / dark appearance (see [Themes](configuration.md#themes))
 - **Configurable key bindings** and layout options

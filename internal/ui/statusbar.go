@@ -473,6 +473,12 @@ func (m StatusBarModel) hintsForMode() []statusHint {
 		return []statusHint{{key: "Tab", desc: "cycle filter"}, {key: "any key", desc: "close"}}
 	case "remote":
 		return m.remoteHints
+	case "analytics":
+		var hints []statusHint
+		for _, a := range noticeActions {
+			hints = append(hints, statusHint{key: a.Key, desc: a.Desc})
+		}
+		return append(hints, statusHint{key: "Esc", desc: "ask later"})
 	case "usage":
 		hints := []statusHint{{key: "r", desc: "refresh"}}
 		if m.usageLogin {

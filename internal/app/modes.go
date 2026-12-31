@@ -58,6 +58,9 @@ const (
 
 	// ModeRemote shows a centered popup with the QR code that opens naviClaude on a phone.
 	ModeRemote
+
+	// ModeNotice shows the box that asks once whether analytics may stay on.
+	ModeNotice
 )
 
 // dirAction records which session-creation flow opened the directory picker, so
@@ -105,6 +108,8 @@ func (m Mode) String() string {
 		return "usage"
 	case ModeRemote:
 		return "remote"
+	case ModeNotice:
+		return "analytics"
 	default:
 		return "unknown"
 	}

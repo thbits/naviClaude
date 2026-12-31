@@ -15,12 +15,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/thbits/naviClaude/internal/analytics"
+	"github.com/thbits/naviClaude/internal/config"
 	"github.com/thbits/naviClaude/internal/remote"
 )
 
@@ -450,4 +454,92 @@ func TestStrangersFindNothing(t *testing.T) {
 	if do("GET", "/", door(id)).Code != http.StatusNotFound || do("GET", "/api/state", door(id)).Code != http.StatusNotFound || do("GET", "/api/challenge", door("made-up")).Code != http.StatusNotFound {
 		t.Error("a removed device")
 	}
+}
+
+func TestPhoneCountsOncePerDay(t *testing.T) {
+	isolateAnalytics(t)
+	var calls []string
+	web := fakeWeb(t, &calls)
+	h := web.pages()
+	synctest.Test(t, func(t *testing.T) { // its clock can be moved, and Wait ends the saving
+		answeredBefore(t)
+		web.phone.save = func() bool { return countPhone(analytics.New(testRelease)) }
+		ask := func(cookie string, want int) {
+			t.Helper()
+			r := httptest.NewRequest("GET", "http://127.0.0.1:8377/api/state", nil)
+			r.AddCookie(&http.Cookie{Name: webCookie, Value: cookie})
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != want {
+				t.Fatalf("answered %d, want %d", w.Code, want)
+			}
+		}
+		counted := func(want int) {
+			t.Helper()
+			synctest.Wait()
+			var st struct {
+				Counts struct{ Features map[string]int }
+			}
+			if err := json.Unmarshal([]byte(homeFile(t, "analytics.json")), &st); err != nil {
+				t.Fatal(err)
+			}
+			if got := st.Counts.Features["phone"]; got != want {
+				t.Errorf("the file counts %d, want %d", got, want)
+			}
+		}
+		ask("a-guess", http.StatusUnauthorized)
+		counted(0)
+		ask("the-key", http.StatusOK)
+		counted(1)
+		ask("the-key", http.StatusOK)
+		counted(1)
+		time.Sleep(24 * time.Hour)
+		ask("the-key", http.StatusOK)
+		counted(2)
+	})
+}
+
+// A day is used up only by a count that was saved.
+func TestPhoneCountIsTriedAgain(t *testing.T) {
+	isolateAnalytics(t)
+	var calls []string
+	web := fakeWeb(t, &calls)
+	h := web.pages()
+	synctest.Test(t, func(t *testing.T) {
+		writeConfig(t, "theme: nord\n")
+		web.phone.save = func() bool { return countPhone(analytics.New(testRelease)) }
+		ask := func() int {
+			r := httptest.NewRequest("GET", "http://127.0.0.1:8377/api/state", nil)
+			r.AddCookie(&http.Cookie{Name: webCookie, Value: "the-key"})
+			h.ServeHTTP(httptest.NewRecorder(), r)
+			synctest.Wait()
+			return strings.Count(homeFile(t, "analytics.json"), `"phone": 1`)
+		}
+		if ask() != 0 {
+			t.Fatal("counted before the box is answered")
+		}
+		answeredBefore(t)
+		if ask() != 0 {
+			t.Error("tried again at once")
+		}
+		time.Sleep(time.Minute)
+		if ask() != 1 {
+			t.Error("the use before the answer used up the day")
+		}
+
+		time.Sleep(24 * time.Hour)
+		answeredBefore(t)
+		name := filepath.Join(filepath.Dir(config.DefaultPath()), "analytics.json")
+		readOnly(t, name, 0o400)
+		if ask() != 0 {
+			t.Fatal("precondition: the file can be written")
+		}
+		if err := os.Chmod(name, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		if ask() != 1 {
+			t.Error("a failed save used up the day, or counted twice")
+		}
+	})
 }
