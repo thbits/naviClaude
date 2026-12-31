@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/session"
 )
 
@@ -84,6 +85,7 @@ func (m Model) stepFocusHistory(dir int) (tea.Model, tea.Cmd) {
 		if !m.selectInSidebar(s) {
 			return m, leave
 		}
+		m.analytics.Count(analytics.History)
 		m.focusPos = i // before focusing, so the jump does not record itself
 		return m, joinCmds(leave, m.enterJumped(s))
 	}

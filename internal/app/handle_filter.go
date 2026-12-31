@@ -3,6 +3,7 @@ package app
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/styles"
 	"github.com/thbits/naviClaude/internal/ui"
 )
@@ -13,6 +14,7 @@ func (m *Model) nextAttention() tea.Cmd {
 	prev := m.selectionIdentity()
 	moved, ring := m.sidebar.SelectNextAttention()
 	if moved {
+		m.analytics.Count(analytics.NextAttention)
 		return m.selectionMoved(prev)
 	}
 	notice := "no session is waiting, done or working"
@@ -28,6 +30,7 @@ func (m *Model) nextAttention() tea.Cmd {
 
 // toggleStatusFilter turns status filter f on, or off when it is already on.
 func (m *Model) toggleStatusFilter(f ui.StatusFilter) tea.Cmd {
+	m.analytics.Count(analytics.Filter)
 	if m.sidebar.StatusFilter() == f {
 		f = ui.FilterNone
 	}

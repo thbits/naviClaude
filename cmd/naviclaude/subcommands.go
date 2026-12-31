@@ -40,6 +40,8 @@ func runSubcommand(args []string) (handled bool, code int) {
 		return true, runScripting(args[0], args[1:])
 	case "remote":
 		return true, runRemote(args[1:])
+	case "analytics":
+		return true, runAnalytics(args[1:])
 	}
 	return false, 0
 }

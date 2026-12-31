@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/remote"
 )
 
@@ -35,6 +36,7 @@ const (
 	webMaxSessions  = 256
 	webSawEvery     = time.Minute // how often a device in use is noted as used
 	webSignedPrefix = "naviclaude sign-in\n"
+	phoneRetry      = time.Minute
 )
 
 // webAuth is who is signed in to this server, kept in memory: after a restart each device
@@ -349,11 +351,50 @@ func (s *webServer) authed(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		s.auth.inUse(device)
+		s.phone.note()
 		if c, ok := r.Context().Value(connOf{}).(*limitConn); ok {
 			c.known.Store(true)
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), signedInAs{}, device)))
 	}
+}
+
+// phoneUse counts the page as used once per UTC day. A count that could not be saved leaves
+// the day open and is tried again, at most once per phoneRetry.
+type phoneUse struct {
+	save func() bool // nil counts nothing
+
+	mu    sync.Mutex
+	day   string    // the last day that was counted
+	tried time.Time // when a save that has not succeeded was started
+}
+
+// note counts today if that is due, without holding up the request.
+func (p *phoneUse) note() {
+	now := time.Now()
+	day := now.UTC().Format(time.DateOnly)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.save == nil || p.day == day || now.Sub(p.tried) < phoneRetry {
+		return
+	}
+	p.tried = now
+	go func() {
+		if p.save() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			p.day, p.tried = day, time.Time{}
+		}
+	}()
+}
+
+// countPhone saves one use of the page; false when it must be tried again with a new store.
+func countPhone(store *analytics.Store) bool {
+	if store.NeedsNotice() {
+		return false // before the answer nothing is counted
+	}
+	store.Count(analytics.Phone)
+	return store.Flush() == nil
 }
 
 // limitListener holds at most max connections. When it is full, the oldest one nobody has

@@ -86,6 +86,7 @@ func TestStatusBar_HintsPerMode(t *testing.T) {
 		{"contextmenu", []string{"j/k  navigate", "⏎  select", "Esc  cancel"}, []string{"kill"}},
 		{"rename", []string{"⏎  confirm", "Esc  cancel"}, []string{"kill"}},
 		{"dir picker", []string{"Esc  cancel"}, []string{"kill"}},
+		{"analytics", []string{"⏎  keep it on", "x  turn it off", "Esc  ask later"}, []string{"kill", "more"}},
 	}
 	for _, tt := range tests {
 		sb := NewStatusBar(160, "1.0")

@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 )
 
 // maxCount caps a typed count so it can't overflow; no list is that long.
@@ -109,6 +110,7 @@ func (m *Model) hideNumbersAfter(counted bool) {
 // toggleLineNumbers flips the row numbers and saves the choice to the config;
 // with line_numbers_auto_hide it shows them until the next move without saving.
 func (m *Model) toggleLineNumbers() {
+	m.analytics.Count(analytics.LineNumbers)
 	if m.autoHides() {
 		mode := "off"
 		if m.sidebar.LineNumbers() == "off" {
@@ -134,6 +136,7 @@ func (m *Model) toggleLineNumbers() {
 	m.sidebar.SetLineNumbers(mode)
 	if err := m.writeConfig(); err != nil {
 		m.statusbar.SetError("row numbers changed for this run only (config write failed: " + err.Error() + ")")
+		m.analytics.CountError(analytics.ErrConfigWrite)
 		return
 	}
 	m.statusbar.SetNotice("row numbers " + mode)

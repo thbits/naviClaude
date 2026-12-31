@@ -22,6 +22,7 @@ it layers on top of your existing tmux setup instead of replacing it.
 - **Restore after restart** -- after a reboot or tmux restart, the first launch resumes the sessions that were running
 - **Scripting** -- list, wait on and prompt sessions from scripts or other agent sessions
 - **Remote** -- `R` shows a QR code that opens the same sessions on your phone, through a tunnel you can stop at any time
+- **Usage report** -- once a day, which parts are used, with no ID ([what it sends](docs/analytics.md)); on by default, `naviclaude analytics off` turns it off
 
 The full list is in [Features](docs/features.md).
 
@@ -128,6 +129,7 @@ naviclaude send %185 --wait -- "run the tests and fix what fails"
 | [Codex and Pi](docs/codex-and-pi.md) | What each agent needs, their hooks, and what is left out |
 | [Scripting](docs/scripting.md) | `list`, `wait`, `send` and the Claude Code skill |
 | [Remote](docs/remote.md) | The QR code, what the tunnel exposes, how it is protected, how to stop it |
+| [Usage analytics](docs/analytics.md) | The daily usage report, every name it can hold, what is never sent, how to turn it off |
 
 ## License
 

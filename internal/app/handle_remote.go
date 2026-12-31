@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/remote"
 	"github.com/thbits/naviClaude/internal/ui"
 )
@@ -114,6 +115,7 @@ func (m *Model) onRemoteStatus(msg remoteStatusMsg) tea.Cmd {
 		m.remotePopup.SetReady(msg.status.Address, msg.link)
 	case msg.status.Health == remote.Down && phase == ui.RemoteReady:
 		m.remotePopup.SetFailed("it went down", "Press Enter to open it again.")
+		m.analytics.CountError(analytics.ErrRemote)
 	case msg.status.Health == remote.Off && phase == ui.RemoteReady:
 		m.remotePopup.SetStopped(false)
 	}
@@ -157,7 +159,7 @@ func (m *Model) readAccess(change func(remoteAPI) error) tea.Cmd {
 func (m *Model) onRemoteAccess(msg remoteAccessMsg) {
 	m.remoteAsking = false
 	if msg.err != nil && (msg.acted || msg.err.Error() != m.remoteAccessErr) {
-		m.fail(fmt.Errorf("remote: %w", msg.err))
+		m.fail(analytics.ErrRemote, fmt.Errorf("remote: %w", msg.err))
 	}
 	m.remoteAccessErr = ""
 	if msg.err != nil {
@@ -263,6 +265,7 @@ func (m *Model) showRemote() {
 // openRemote opens the popup and brings the connection up: an open one is shown at once
 // and checked behind the code, anything else is started.
 func (m *Model) openRemote() tea.Cmd {
+	m.analytics.Count(analytics.Remote)
 	m.remotePopup.Show()
 	m.mode = ModeRemote
 	m.statusbar.SetMode(ModeRemote.String())
@@ -288,6 +291,7 @@ func (m *Model) startRemote(announce, newAddress bool) tea.Cmd {
 		mgr, err := remote.Default()
 		if err != nil {
 			m.remotePopup.SetFailed(err.Error(), "")
+			m.analytics.CountError(analytics.ErrRemote)
 			m.showRemote()
 			return nil
 		}
@@ -391,19 +395,22 @@ func (m *Model) onRemoteDone(msg remoteDoneMsg) tea.Cmd {
 	m.remoteBusy, m.remoteCancel, m.remoteSteps = false, nil, nil
 	m.remoteStatus, m.remoteLink, m.remoteCheckAt = msg.status, msg.link, m.clock()
 	m.remotePopup.SetInfo(remoteInfo(msg.status))
+	if msg.err != nil { // never the user's own cancel, which takes the run's number away
+		m.analytics.CountError(analytics.ErrRemote)
+	}
 	var fail *remote.Failure
 	var change *remote.AddressChange
 	switch {
 	case errors.Is(msg.err, remote.ErrNoTunnel):
 		m.remotePopup.SetMissing(msg.err.Error(), remote.InstallHint)
 		if !m.remotePopup.IsVisible() {
-			m.fail(fmt.Errorf("remote: %w", msg.err))
+			m.showError(fmt.Errorf("remote: %w", msg.err))
 		}
 	case errors.As(msg.err, &change):
 		// Not a failure to retry blindly: the phones would lose the address they know.
 		m.remotePopup.SetAddressChange(change.Reason, change.Advice)
 		if !m.remotePopup.IsVisible() {
-			m.fail(errors.New("remote not opened: its address would change (press " + keyLabel(m.keys.Remote) + ")"))
+			m.showError(errors.New("remote not opened: its address would change (press " + keyLabel(m.keys.Remote) + ")"))
 		}
 	case msg.err != nil:
 		advice := "Press Enter to try again."
@@ -412,7 +419,7 @@ func (m *Model) onRemoteDone(msg remoteDoneMsg) tea.Cmd {
 		}
 		m.remotePopup.SetFailed(msg.err.Error(), advice)
 		if !m.remotePopup.IsVisible() {
-			m.fail(fmt.Errorf("remote: %w", msg.err))
+			m.showError(fmt.Errorf("remote: %w", msg.err))
 		}
 	case msg.stopped:
 		m.remotePopup.SetStopped(msg.status.Foreign)
@@ -514,6 +521,7 @@ func (m *Model) copyRemote() {
 	}
 	if err := write(text); err != nil {
 		m.statusbar.SetError("copy failed: " + err.Error())
+		m.analytics.CountError(analytics.ErrCopy)
 	} else {
 		m.statusbar.SetNotice(what)
 	}

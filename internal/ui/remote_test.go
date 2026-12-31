@@ -132,13 +132,13 @@ func TestRemoteReadyNeverDrawsABrokenCode(t *testing.T) {
 		if !whole && !none {
 			t.Errorf("%dx%d: %d of %d code rows drawn:\n%s", w, h, drawn, len(rows), plain)
 		}
-		fits := w >= cols+remoteFrameCols && h >= 29
+		fits := w >= cols+popupFrameCols && h >= 29
 		if fits != whole {
 			t.Errorf("%dx%d: whole code = %v, want %v", w, h, whole, fits)
 		}
 		if none {
 			flat := strings.Join(strings.Fields(strings.NewReplacer("│", " ", "╭", " ", "╮", " ", "╰", " ", "╯", " ", "─", " ").Replace(plain)), " ")
-			if want := fmt.Sprintf("at least %d columns by", cols+remoteFrameCols); w >= 60 && !strings.Contains(flat, want) {
+			if want := fmt.Sprintf("at least %d columns by", cols+popupFrameCols); w >= 60 && !strings.Contains(flat, want) {
 				t.Errorf("%dx%d: no word on the size it needs (%q) in:\n%s", w, h, want, plain)
 			}
 			if w >= 60 && !strings.Contains(flat, "press c to copy the link") {

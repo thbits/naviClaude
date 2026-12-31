@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/ui"
 	"github.com/thbits/naviClaude/internal/usage"
@@ -229,6 +230,7 @@ func loginHint(args []string) string {
 
 // openUsage opens the popup and reads the numbers again.
 func (m *Model) openUsage() tea.Cmd {
+	m.analytics.Count(analytics.Usage)
 	m.usagePopup.Show()
 	m.mode = ModeUsage
 	m.statusbar.SetMode(ModeUsage.String())
@@ -280,7 +282,7 @@ func (m *Model) onUsageLogin(msg usageLoginMsg) tea.Cmd {
 	}
 	a := &m.usageAgents[msg.agent]
 	if msg.err != nil {
-		m.fail(fmt.Errorf("%s login did not finish: %w", a.label, msg.err))
+		m.fail(analytics.ErrUsageLogin, fmt.Errorf("%s login did not finish: %w", a.label, msg.err))
 	}
 	a.forced = !a.refreshing
 	cmd := m.refreshUsageCmd()

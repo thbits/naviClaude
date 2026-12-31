@@ -13,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/harness"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/styles"
@@ -368,7 +369,7 @@ func (m *Model) applyRestorePending(msg restorePendingMsg) tea.Cmd {
 // keeps the gate closed so the old snapshot survives for the next launch.
 func (m *Model) applyRestoreDone(msg restoreDoneMsg) tea.Cmd {
 	if msg.err != nil {
-		m.fail(fmt.Errorf("restore sessions: %w (retrying)", msg.err))
+		m.fail(analytics.ErrRestore, fmt.Errorf("restore sessions: %w (retrying)", msg.err))
 		return tea.Tick(restoreRetryDelay, func(time.Time) tea.Msg { return restoreRetryMsg{} })
 	}
 	m.serverIdentity = msg.info
@@ -378,9 +379,12 @@ func (m *Model) applyRestoreDone(msg restoreDoneMsg) tea.Cmd {
 		r.since = now
 		m.restoring = append(m.restoring, r)
 	}
+	if msg.restored > 0 {
+		m.analytics.Count(analytics.Restore)
+	}
 	switch {
 	case len(msg.errs) > 0:
-		m.fail(fmt.Errorf("restored %d sessions, %d failed: %w", msg.restored, len(msg.errs), msg.errs[0]))
+		m.fail(analytics.ErrRestore, fmt.Errorf("restored %d sessions, %d failed: %w", msg.restored, len(msg.errs), msg.errs[0]))
 	case msg.restored == 1:
 		m.statusbar.SetNotice("restored 1 session")
 	case msg.restored > 1:

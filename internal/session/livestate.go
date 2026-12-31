@@ -79,7 +79,7 @@ func (s *LiveStateStore) SaveIfChanged(socket string, snap LiveSnapshot) (bool, 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	unlock, err := lockFile(s.path + ".lock")
+	unlock, err := LockFile(s.path + ".lock")
 	if err != nil {
 		return false, err
 	}
@@ -177,8 +177,8 @@ func TryLockFile(path string) (release func(), err error) {
 	return flockFile(path, syscall.LOCK_EX|syscall.LOCK_NB)
 }
 
-// lockFile waits for an exclusive flock on path.
-func lockFile(path string) (release func(), err error) {
+// LockFile waits for an exclusive flock on path.
+func LockFile(path string) (release func(), err error) {
 	return flockFile(path, syscall.LOCK_EX)
 }
 

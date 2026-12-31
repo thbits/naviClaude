@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/thbits/naviClaude/internal/analytics"
 	"github.com/thbits/naviClaude/internal/session"
 	"github.com/thbits/naviClaude/internal/styles"
 	"github.com/thbits/naviClaude/internal/ui"
@@ -42,8 +43,13 @@ func clickID(s *session.Session) string {
 }
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	// As in handleKey: a click the box drops must change nothing.
+	if m.mode == ModeNotice {
+		return m.noticeMouse(msg)
+	}
 	if msg.Action == tea.MouseActionPress {
 		m.clearPending() // a click is a new action, like any key
+		m.analytics.Used()
 	}
 	switch msg.Action {
 	case tea.MouseActionRelease:
@@ -245,6 +251,7 @@ func (m Model) finishSidebarDrag(x int) (tea.Model, tea.Cmd) {
 	m.sidebarWidthPct = pct
 	if err := m.writeConfig(); err != nil {
 		m.statusbar.SetError("sidebar width kept for this session only (config write failed: " + err.Error() + ")")
+		m.analytics.CountError(analytics.ErrConfigWrite)
 	}
 	return m, nil
 }
@@ -263,6 +270,7 @@ func (m Model) finishPreviewSelection(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if !dragged || strings.TrimSpace(text) == "" {
 		return m, focus
 	}
+	m.analytics.Count(analytics.CopyPreview)
 	write := m.copyText
 	if write == nil {
 		write = copyToClipboard
@@ -278,6 +286,7 @@ func (m Model) pasteIntoPreview() (tea.Model, tea.Cmd) {
 	if sel == nil || sel.Status == session.StatusClosed || sel.TmuxTarget == "" {
 		return m, nil
 	}
+	m.analytics.Count(analytics.Paste)
 	focus := m.setFocus(ModePassthrough)
 	m.preview.ResetScroll()
 	paste := m.pasteInto
@@ -506,7 +515,7 @@ func (m Model) overlayHintKey(msg tea.MouseMsg) (tea.KeyMsg, bool) {
 		return tea.KeyMsg{}, false
 	}
 	switch m.mode {
-	case ModeContextMenu, ModeThemePicker, ModeDetail, ModeStats, ModeUsage, ModeRemote:
+	case ModeContextMenu, ModeThemePicker, ModeDetail, ModeStats, ModeUsage, ModeRemote, ModeNotice:
 		return m.statusHintKey(msg.X)
 	}
 	return tea.KeyMsg{}, false
@@ -531,6 +540,7 @@ func (m Model) overlayOpen() bool {
 		m.themePicker.IsVisible() ||
 		m.usagePopup.IsVisible() ||
 		m.remotePopup.IsVisible() ||
+		m.notice.IsVisible() ||
 		m.statsModel.IsVisible()
 }
 

@@ -77,17 +77,17 @@ func sign(n int) int {
 	}
 }
 
-func TestIsReleaseVersion(t *testing.T) {
-	if isReleaseVersion("dev") {
+func TestIsRelease(t *testing.T) {
+	if IsRelease("dev") {
 		t.Error("dev should not be a release version")
 	}
-	if isReleaseVersion("") {
+	if IsRelease("") {
 		t.Error("empty should not be a release version")
 	}
-	if !isReleaseVersion("1.2.3") {
+	if !IsRelease("1.2.3") {
 		t.Error("1.2.3 should be a release version")
 	}
-	if !isReleaseVersion("v1.2.3") {
+	if !IsRelease("v1.2.3") {
 		t.Error("v1.2.3 should be a release version")
 	}
 }
