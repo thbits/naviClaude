@@ -59,7 +59,7 @@ type Status struct {
 	Address string // https://<route>.<host>, without the key; "" until a tunnel exists
 	Port    int
 	Foreign bool // the tunnel service was started outside naviClaude, so Stop leaves it
-	Missing bool // OpenTunnel is not installed
+	Missing bool // OpenTunnel is not installed, and there is none to download for this platform
 
 	Note    string // open, but this is worth knowing: the address could not be checked from here
 	Problem string // what is wrong with our own files, which the user has to mend
@@ -84,8 +84,12 @@ type Manager struct {
 	Identity  string   // OpenTunnel's folder of our tunnel, which gets a copy of the address
 	Exe       string   // this program, whose serve command is the web server
 	Tunnel    string   // the opentunnel command; "" looks it up
+	Bin       string   // folder of the opentunnel we download for who has none; "" never downloads
 	Port      int      // preferred port of the web server
 	Awake     string   // the program that holds the Mac awake; "" does without
+
+	pin      pin    // the release to download
+	releases string // where from
 
 	ask  func(ctx context.Context, url string) error // asks our page through the public address; nil is the real one
 	list func() ([]process, bool)                    // the processes that run, and whether they could be listed; nil is all of them
@@ -122,6 +126,9 @@ func Default() (*Manager, error) {
 		Devices:   &Devices{File: filepath.Join(filepath.Dir(cfg), devicesFile)},
 		RouteFile: routeFile(),
 		Identity:  identityDir(),
+		Bin:       filepath.Join(dataDir(), "naviclaude", "opentunnel"),
+		pin:       parsePin(pinFile),
+		releases:  releases,
 		Exe:       exe,
 		Port:      DefaultPort,
 		settle:    15 * time.Second,
@@ -205,7 +212,7 @@ func (m *Manager) lock(ctx context.Context, progress func(string)) (release func
 	}
 }
 
-// tunnelBin finds opentunnel on PATH, then where its installer puts it.
+// tunnelBin finds opentunnel on PATH, then where its installer puts it, then our own download.
 func (m *Manager) tunnelBin() (string, error) {
 	if m.Tunnel != "" {
 		return m.Tunnel, nil
@@ -217,9 +224,12 @@ func (m *Manager) tunnelBin() (string, error) {
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		p := filepath.Join(home, ".local", "bin", "opentunnel")
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0 {
+		if executable(p) {
 			return p, nil
 		}
+	}
+	if p := m.downloaded(); p != "" {
+		return p, nil
 	}
 	return "", ErrNoTunnel
 }
@@ -242,7 +252,7 @@ func (m *Manager) Status(ctx context.Context) Status {
 // OpenTunnel nor the list of processes could say whether a service runs: then nobody knows.
 func (m *Manager) look(ctx context.Context, st *state) (Status, tunnel, error) {
 	bin, err := m.tunnelBin()
-	s := Status{Missing: err != nil}
+	s := Status{Missing: err != nil && !m.canDownload()}
 	m.capLog(serverLog)
 	m.capLog(tunnelLog)
 	var ts tunnel
@@ -430,10 +440,6 @@ func (m *Manager) up(ctx context.Context, progress func(string), fresh, rename b
 	if progress == nil {
 		progress = func(string) {}
 	}
-	bin, err := m.tunnelBin()
-	if err != nil {
-		return Status{Missing: true}, err
-	}
 	progress("Checking the connection")
 	unlock, err := m.lock(ctx, progress)
 	if err != nil {
@@ -459,6 +465,10 @@ func (m *Manager) up(ctx context.Context, progress func(string), fresh, rename b
 			s = m.undo(&st, had)
 		}
 	}()
+	bin, err := m.ensureTunnel(ctx, progress)
+	if err != nil {
+		return s, err
+	}
 	if rename {
 		st.Route = newRouteName()
 	}
@@ -483,6 +493,7 @@ func (m *Manager) up(ctx context.Context, progress func(string), fresh, rename b
 	if err := m.writeState(st); err != nil {
 		return s, err
 	}
+	m.sweep(bin)
 	// The key every phone shared before devices had their own: a secret nothing reads any more.
 	_ = os.Remove(filepath.Join(m.StateDir, "web-token"))
 	if s, _, _ = m.look(ctx, &st); s.Health != Open {
@@ -609,6 +620,9 @@ func (m *Manager) serve(ctx context.Context, st *state, progress func(string)) e
 // join leaves the tunnel service running and connected, creating the tunnel if there is
 // none. With an address on record it makes no new one unless fresh says the user agreed.
 func (m *Manager) join(ctx context.Context, bin string, st *state, addr addressRecord, fresh bool, progress func(string)) (tunnel, error) {
+	if err := m.retire(st, bin, progress); err != nil {
+		return tunnel{}, err
+	}
 	ts, err := tunnelState(ctx, bin)
 	if err != nil {
 		return ts, &Failure{err, "Check that " + bin + " runs."}
@@ -693,7 +707,7 @@ func (m *Manager) attach(ctx context.Context, bin string, st *state, ts tunnel, 
 		}
 		return ts, &Failure{
 			fmt.Errorf("the tunnel did not connect (%s)", why),
-			"Check the network, then press Enter. \"opentunnel --profile " + Profile + " status\" says more.",
+			"Check the network, then press Enter. \"" + bin + " --profile " + Profile + " status\" says more.",
 		}
 	}
 	return ts, nil

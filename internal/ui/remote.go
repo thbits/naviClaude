@@ -167,9 +167,9 @@ func (m *RemoteModel) SetStopped(foreign bool) {
 	m.phase, m.foreign, m.listing, m.health = RemoteStopped, foreign, false, ""
 }
 
-// SetMissing says OpenTunnel is not installed, and how to install it.
-func (m *RemoteModel) SetMissing(install string) {
-	m.phase, m.install, m.listing = RemoteMissing, install, false
+// SetMissing says why there is no OpenTunnel to run, and how to install it.
+func (m *RemoteModel) SetMissing(why, install string) {
+	m.phase, m.err, m.install, m.listing = RemoteMissing, why, install, false
 }
 
 // SetFailed shows why the connection did not come up and what to do.
@@ -300,7 +300,7 @@ func (m RemoteModel) layout() ([]string, []remoteSpan, int) {
 			body = append(body, text("  opentunnel --profile naviclaude down"))
 		}
 	case RemoteMissing:
-		body = append([]string{head("not set up", styles.ColorAmber), ""}, wrap("OpenTunnel is not installed. naviClaude uses it to reach this computer from outside. Install it with:", text)...)
+		body = append([]string{head("not set up", styles.ColorAmber), ""}, wrap(m.err+". naviClaude uses it to reach this computer from outside. Install it with:", text)...)
 		body = append(body, "", panelText("  "+m.install, styles.ColorCyan), "")
 		body = append(body, wrap("Then press Enter here.", gray)...)
 	case RemoteFailed:

@@ -161,8 +161,10 @@ func TestRemoteActionsAreWhereTheyAreDrawn(t *testing.T) {
 		"starting": func(m *RemoteModel) { m.SetStarting("Creating tunnel") },
 		"closing":  func(m *RemoteModel) { m.SetBusy("closing", "Closing the tunnel") },
 		"stopped":  func(m *RemoteModel) { m.SetStopped(true) },
-		"missing":  func(m *RemoteModel) { m.SetMissing("brew install anomalyco/tap/opentunnel") },
-		"failed":   func(m *RemoteModel) { m.SetFailed("opentunnel up: network is unreachable", "Check the network.") },
+		"missing": func(m *RemoteModel) {
+			m.SetMissing("OpenTunnel is not installed", "brew install anomalyco/tap/opentunnel")
+		},
+		"failed": func(m *RemoteModel) { m.SetFailed("opentunnel up: network is unreachable", "Check the network.") },
 	}
 	for name, set := range phases {
 		for _, w := range []int{120, 54} {
@@ -216,7 +218,7 @@ func TestRemotePhasesSayWhatIsGoingOn(t *testing.T) {
 	if m.Link() != "" {
 		t.Error("a link is offered before the connection is up")
 	}
-	m.SetMissing("brew install anomalyco/tap/opentunnel")
+	m.SetMissing("OpenTunnel is not installed", "brew install anomalyco/tap/opentunnel")
 	if v := flat(); !strings.Contains(v, "OpenTunnel is not installed") || !strings.Contains(v, "brew install anomalyco/tap/opentunnel") || !strings.Contains(v, "Enter try again") {
 		t.Errorf("missing:\n%s", v)
 	}

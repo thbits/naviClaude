@@ -395,7 +395,10 @@ func (m *Model) onRemoteDone(msg remoteDoneMsg) tea.Cmd {
 	var change *remote.AddressChange
 	switch {
 	case errors.Is(msg.err, remote.ErrNoTunnel):
-		m.remotePopup.SetMissing(remote.InstallHint)
+		m.remotePopup.SetMissing(msg.err.Error(), remote.InstallHint)
+		if !m.remotePopup.IsVisible() {
+			m.fail(fmt.Errorf("remote: %w", msg.err))
+		}
 	case errors.As(msg.err, &change):
 		// Not a failure to retry blindly: the phones would lose the address they know.
 		m.remotePopup.SetAddressChange(change.Reason, change.Advice)
