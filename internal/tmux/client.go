@@ -293,6 +293,15 @@ func createdTarget(out []byte, name string) string {
 	return target
 }
 
+// ClientTerminal names the terminal tmux runs in, e.g. "ghostty 1.4.0"; "" when it did not say.
+func (c *Client) ClientTerminal() string {
+	out, err := exec.Command("tmux", "display-message", "-p", "#{client_termtype}").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // ServerIdentity returns the running server's start time and socket path.
 func (c *Client) ServerIdentity() (ServerIdentity, error) {
 	out, err := exec.Command("tmux", "display-message", "-p", "#{start_time}"+FieldSep+"#{socket_path}").Output()

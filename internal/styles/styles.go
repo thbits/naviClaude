@@ -114,6 +114,7 @@ const (
 	IconPin      = "\U000f0403" // nf-md-pin: session pinned to the top of its group
 	IconUltra    = "\U000f0241" // nf-md-flash: ultracode on (workflows on every task)
 	IconWorkflow = "\uf0e8"     // nf-fa-sitemap: Workflow tool runs
+	IconTip      = "\U000f0335" // nf-md-lightbulb: a tip in the bottom bar
 )
 
 // SidebarWaitingFlash is applied during the active->waiting transition flash.
@@ -188,6 +189,11 @@ var StatusBarSep lipgloss.Style
 
 // StatusBarVersion is the version string on the right.
 var StatusBarVersion lipgloss.Style
+
+// StatusBarTip is the tip shown now and then after the key hints, led by StatusBarTipIcon.
+var StatusBarTip lipgloss.Style
+
+var StatusBarTipIcon lipgloss.Style
 
 // StatusBarUpdate is the "update available" label shown beside the version.
 var StatusBarUpdate lipgloss.Style
@@ -452,6 +458,13 @@ func buildStyles(p Palette) {
 
 	StatusBarVersion = lipgloss.NewStyle().
 		Foreground(ColorGray)
+
+	StatusBarTip = lipgloss.NewStyle().
+		Foreground(ColorGray).
+		Italic(true)
+
+	StatusBarTipIcon = lipgloss.NewStyle().
+		Foreground(ColorAmber)
 
 	StatusBarUpdate = lipgloss.NewStyle().
 		Foreground(ColorAmber).

@@ -76,6 +76,7 @@ harnesses:
   pi: {enabled: auto, command: "pi", process_names: ["pi"]}
 window_name: "{project}"
 check_for_updates: true
+tips: true
 usage_line: true
 usage_extra: true
 title_tmux_session: true
@@ -117,6 +118,7 @@ The `notifications:` block is described in [Notifications](notifications.md#cust
 | `harnesses.codex`, `harnesses.pi` | see above | The agents besides Claude Code. `enabled`: `auto` (its state directory, `$CODEX_HOME` or `~/.codex`, `$PI_CODING_AGENT_DIR` or `~/.pi/agent`, or its command exists), `true` or `false` (`yes` / `no` and `on` / `off` work too, in any case; anything else counts as `auto`). With `false` the agent's sessions are not listed and its installed hooks do nothing. `command` starts a new session; `process_names` are the process names that mark a pane as running it. Claude keeps `claude_command` and `process_names` |
 | `window_name` | `{project}` | tmux window name for sessions naviClaude creates or resumes; `{project}` (directory name) and `{harness}` (`claude`, `codex`, `pi`) expand, e.g. `"{harness}: {project}"`. The name is locked (`allow-rename off`) so your shell's title escapes cannot turn it into `cd` |
 | `check_for_updates` | `true` | Check GitHub on startup for a newer release and show "update available" in the status bar (cached for 6 hours; release builds only) |
+| `tips` | `true` | On some launches, at most once an hour, show a dim tip in the bottom bar for a few seconds. Any key or click dismisses it. `false` turns tips off |
 | `usage_line` | `true` | Show how much of each account's plan is used, in the title bar (see [Features](features.md#preview-and-details)). `false` hides it and stops the background refreshes; the `U` popup still works |
 | `usage_extra` | `true` | Include paid extra usage (`extra $80/$100`) there once 75% of its limit is used. `false` leaves it to the `U` popup |
 | `title_tmux_session` | `true` | Name the tmux session naviClaude runs in, at the right of the title bar. `false` hides it |

@@ -87,6 +87,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.restoredLastSession = true
 	m.pendingSelect = ""
 	m.statusbar.ClearError()
+	m.statusbar.ClearTip()
 
 	if m.overlayOpen() {
 		return m.handleOverlayMouse(msg)

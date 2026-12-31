@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -19,6 +20,8 @@ type StatusBarModel struct {
 	listHints       []statusHint // configurable list-mode hints
 	errText         string
 	notice          bool   // errText is a success notice, not an error
+	tip             string // shown after the hints for a moment
+	tipStep         int    // steps it has been up, which place a scrolling one
 	pending         string // a typed count awaiting its motion, shown like vim's showcmd
 	confirmKill     bool   // the kill prompt is up, whatever the mode
 	previewSearch   bool   // preview matches are highlighted, so n / N / Esc act on them
@@ -144,6 +147,55 @@ func (m *StatusBarModel) ClearError() {
 	m.errText = ""
 }
 
+// TipStep is how often AdvanceTip is due while a tip shows.
+const TipStep = 120 * time.Millisecond
+
+const (
+	tipSteps  = 66 // 8 seconds, longer for a tip that has to scroll
+	tipHold   = 15 // steps a scrolling tip rests at its start and its end
+	tipMargin = 3  // columns that keep the tip from reading as one more hint
+	tipIconW  = 2  // the icon and the space after it
+	tipMin    = 12 // columns of text below which a scrolling tip is unreadable
+)
+
+// SetTip shows a dim tip right after the hints, scrolling when it is longer than the room there.
+func (m *StatusBarModel) SetTip(tip string) { m.tip, m.tipStep = session.PlainLine(tip), 0 }
+
+// ClearTip takes the tip down.
+func (m *StatusBarModel) ClearTip() { m.tip = "" }
+
+// AdvanceTip moves the tip one step on and reports whether it is still up.
+func (m *StatusBarModel) AdvanceTip() bool {
+	if m.tip == "" {
+		return false
+	}
+	m.tipStep++
+	_, gap, _, _, _ := m.columns()
+	if m.tipStep >= max(tipSteps, 2*tipHold+ansi.StringWidth(m.tip)-tipRoom(gap)) {
+		m.ClearTip()
+	}
+	return m.tip != ""
+}
+
+// tipRoom is the columns a gap leaves for a tip's text.
+func tipRoom(gap int) int { return gap - 2*tipMargin - tipIconW }
+
+// fillGap is the space between the hints and the right side, led by the tip.
+func (m StatusBarModel) fillGap(gap int) string {
+	room, text := tipRoom(gap), m.tip
+	over := ansi.StringWidth(text) - room
+	if text == "" || (over > 0 && room < tipMin) {
+		return strings.Repeat(" ", gap)
+	}
+	if over > 0 {
+		from := min(max(m.tipStep-tipHold, 0), over)
+		text = ansi.Cut(text, from, from+room)
+	}
+	rest := gap - tipMargin - tipIconW - ansi.StringWidth(text)
+	return strings.Repeat(" ", tipMargin) + styles.StatusBarTipIcon.Render(styles.IconTip) + " " +
+		styles.StatusBarTip.Render(text) + strings.Repeat(" ", rest)
+}
+
 // Init satisfies the tea.Model interface.
 func (m StatusBarModel) Init() tea.Cmd {
 	return nil
@@ -178,7 +230,14 @@ func (m StatusBarModel) layout() (bar string, from, to int) {
 		return errStyle.Render(text) + strings.Repeat(" ", gap) + mark, m.width - markW, m.width
 	}
 
-	left, _ := m.layoutHints()
+	left, gap, right, from, to := m.columns()
+	return left + m.fillGap(gap) + right, from, to
+}
+
+// columns is the bar without a message: the hints, the gap after them and the right side,
+// with the columns [from, to) of the connection mark.
+func (m StatusBarModel) columns() (left string, gap int, right string, from, to int) {
+	left, _ = m.layoutHints()
 	right, markAt, markW := m.rightView()
 	if m.updateAvailable {
 		withLabel := right + styles.StatusBarVersion.Render("  ") + styles.StatusBarUpdate.Render("update available")
@@ -196,7 +255,7 @@ func (m StatusBarModel) layout() (bar string, from, to int) {
 	}
 	// Compute gap between left hints and right-aligned version.
 	leftWidth := lipgloss.Width(left)
-	gap := m.width - leftWidth - rightWidth
+	gap = m.width - leftWidth - rightWidth
 	if gap < 1 && (markW == 0 || leftWidth > 0) {
 		gap = 1
 	}
@@ -204,7 +263,7 @@ func (m StatusBarModel) layout() (bar string, from, to int) {
 		from = leftWidth + gap + markAt
 		to = from + markW
 	}
-	return left + strings.Repeat(" ", gap) + right, from, to
+	return left, gap, right, from, to
 }
 
 // remoteMark is the connection mark in the longest wording that fits width, "" when closed.

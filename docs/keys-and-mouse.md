@@ -116,6 +116,7 @@ The detail popup moved from `d` to `D` when `d` became the done filter. A config
 | Drag over the preview | Select text and copy it to the clipboard on release, then focus the preview if the session is live |
 | Right-click the preview | Paste the clipboard's text into the live session (bracketed, as tmux pastes) and focus it |
 | Drag the session list's right border | Resize the session list; the width is saved to `sidebar_width` on release |
+| `Cmd+Shift`+click a link | Open it, in the preview or in a session's own pane (Ghostty on macOS; there tmux's mouse mode takes a plain `Cmd`+click) |
 | Click a hint in the bottom bar | Run that key |
 | Click the usage in the title bar | Open the account usage popup |
 | Click `● tunnel open` in the bottom bar | Open the Remote popup |

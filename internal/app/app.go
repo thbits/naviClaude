@@ -525,6 +525,9 @@ func (m Model) Init() tea.Cmd {
 	if m.cfg.CheckForUpdates {
 		cmds = append(cmds, m.checkUpdateCmd())
 	}
+	if m.cfg.Tips {
+		cmds = append(cmds, m.tipCmd())
+	}
 	if m.liveState != nil {
 		cmds = append(cmds, m.restoreSessionsCmd())
 	}
@@ -1050,6 +1053,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseMsg:
 		return m.handleMouse(msg)
 
+	case tipMsg:
+		m.statusbar.SetTip(msg.text)
+		return m, tipTick()
+
+	case tipTickMsg:
+		if m.statusbar.AdvanceTip() {
+			return m, tipTick()
+		}
+		return m, nil
+
 	case clipboardCopiedMsg:
 		if msg.err != nil {
 			m.statusbar.SetError("copy failed: " + msg.err.Error())
@@ -1264,6 +1277,7 @@ func (m Model) View() string {
 
 func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.statusbar.ClearError()
+	m.statusbar.ClearTip()
 	// A key ends a drag whose release never arrived, unfreezing the preview.
 	m.preview.ClearSelection()
 	// Any keystroke puts the user in control, so cancel a pending history-driven

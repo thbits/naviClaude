@@ -470,3 +470,19 @@ func TestLoadNumbersAutoHide(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadTips(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	for text, want := range map[string]bool{"theme: nord\n": true, "tips: false\n": false} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Tips != want {
+			t.Errorf("%q: Tips = %v, want %v", text, cfg.Tips, want)
+		}
+	}
+}

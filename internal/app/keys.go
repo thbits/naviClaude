@@ -195,6 +195,7 @@ func (km KeyMap) HelpBindings() []HelpBinding {
 		{km.Usage, "Account usage: plan limits, and logging in"},
 		{km.Remote, "Remote: opens the tunnel and shows its QR code (x stops it)"},
 		// App
+		{macLinkClick(), "Open a link (in Ghostty)"},
 		{km.LineNumbers, "Toggle row numbers"},
 		{KeyThemePicker, "Theme picker"},
 		{km.Help, "Help"},
